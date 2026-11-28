@@ -10,9 +10,11 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf16"
 
+	"lazascope/internal/lists"
 	"lazascope/internal/model"
 )
 
@@ -178,13 +180,16 @@ func rank(f model.PhraseFile) int {
 	return 0
 }
 
-// hints are words in a file's name that point to a recovery phrase.
-var hints = regexp.MustCompile(`seed|phrase|mnemonic|recovery|wallet|crypto|bitcoin|electrum|metamask|exodus|phantom|trezor|keystore|(12|24) ?words|(^|[^a-z])(btc|eth|ledger|secrets?)([^a-z]|$)`)
+// hints are words in a file's name that point to a recovery phrase: the
+// pattern in the list recovery-file-names.
+var hints = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(strings.Join(lists.Lines("recovery-file-names"), "|"))
+})
 
 // Named reports whether a file's name points to a recovery phrase, such as
 // "seed.txt" or "my wallet.docx". Only the name counts, not the folders.
 func Named(path string) bool {
-	return hints.MatchString(strings.ToLower(filepath.Base(path)))
+	return hints().MatchString(strings.ToLower(filepath.Base(path)))
 }
 
 // Unit is what Find's line numbers count in a file: lines in a text file,

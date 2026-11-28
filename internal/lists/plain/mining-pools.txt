@@ -1,0 +1,8 @@
+# How the address of a mining pool begins. A miner is told on its command
+# line which pool to join, so a command that carries one of these belongs
+# to a miner.
+
+stratum+tcp://
+stratum+ssl://
+stratum+tls://
+stratum2+tcp://

@@ -1,0 +1,64 @@
+# Pieces of the lists that can be read in the built programs all the same,
+# and why. "go run ./tools/lists scan" fails for any other piece of a list
+# that it can read in a program, so that a list never finds its way back
+# into the programs' readable text unnoticed.
+#
+# Each line: the piece, two spaces or more, the reason. There are four
+# kinds of reason:
+#   - LazaScope's own explanations name the thing, so that a reader learns
+#     what to look for. The explanations are not packed.
+#   - It is the name of a Windows setting, folder or function that
+#     LazaScope itself reads or calls. What LazaScope does is not packed.
+#   - It is part of the made-up PC that --demo shows, as an ordinary name.
+#   - It is an ordinary word, or letters that fall together by chance.
+
+# Named in LazaScope's own explanations
+-decode                       the explanation of the detection certutil-decode names certutil's -decode switch
+comsvcs                       the explanation of the detection lsass-dump names comsvcs.dll
+procdump                      the explanation of the detection lsass-dump names ProcDump
+scrobj.dll                    the explanation of the detection regsvr32-scriptlet names it
+runhtmlapplication            the explanation of the detection rundll32-script names it
+javascript:                   the same explanation; and internal/cmdline reads what rundll32 is handed
+vbscript:                     internal/cmdline reads what rundll32 is handed
+set-mppreference              the advice on switching network protection on gives the PowerShell command for it
+teamviewer                    the explanation of the rule remote-tool gives it as an example
+metamask                      the explanation of look-alike sites gives metamask-login.com as an example; the made-up PC has the extension
+electrum                      the explanations of the recovery-phrase finder; the made-up PC's wallet; the function that checks an Electrum seed
+recovery                      the words "recovery phrase", throughout
+vivaldi                       the VirusTotal page lists the browsers LazaScope reads
+invoke-expression             the patterns in internal/cmdline that recognise a harmless line which only runs one named script
+
+# Names of what LazaScope itself reads or calls
+disableantispyware            a setting of Microsoft Defender, read to say whether real-time protection is on
+disablerealtimemonitoring     a setting of Microsoft Defender, read to say whether real-time protection is on
+windows defender\exclusions   the registry key where Defender keeps what it skips, read to list it
+\currentversion\run           the registry's Run lists, read for what starts with Windows
+currentversion\run            the registry's Run lists, read for what starts with Windows
+start menu\programs\startup   the Startup folders, read for what starts with Windows
+userinit                      a sign-in setting of Windows, read for what starts with Windows
+image file execution options  the registry key read for debugger settings, and the name of an ATT&CK technique
+localgroup                    the Windows function NetLocalGroupGetMembers, called to list the administrators
+regdelete                     the Windows functions RegDeleteKeyW and RegDeleteValueW, which Go's own library names and LazaScope never calls
+deletefile                    the Windows function DeleteFileW, which Go's own library names
+bitsadmin                     the name of a tool that comes with Windows
+appdata                       the name of a folder of every account
+localappdata                  the name of a folder of every account
+documents                     the name of a folder of every account
+catalog                       Windows' catalogues of signed files, which the signature check reads
+exclusion                     Defender's exclusions, which LazaScope lists
+chromium                      the kind of browser, in LazaScope's own code
+firefox                       the browser's name, in LazaScope's own code and words
+google chrome                 the browser's name, in LazaScope's own words and on the made-up PC
+microsoft edge                the browser's name, in LazaScope's own words and on the made-up PC
+
+# The made-up PC
+anydesk                       the made-up PC has AnyDesk installed, and the explanation of the rule remote-tool names it
+
+# Ordinary words, and letters that fall together by chance
+built in                      LazaScope's own words
+own name                      LazaScope's own words
+disabled                      an ordinary word
+process                       an ordinary word
+/decode                       the ATT&CK name "Deobfuscate/Decode Files or Information", and the names of Go's own files
+/transfer                     the name of one of Go's own files, net/http/transfer.go
+romserver                     inside a name in Go's own library, transportReadFromServerError

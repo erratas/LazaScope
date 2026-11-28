@@ -35,12 +35,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 BIP 39 English word list
 
-The recovery-phrase finder (internal/phrase/english.txt, built into
-both executables) carries the English word list of BIP 39, "Mnemonic
-code for generating deterministic keys", by Marek Palatinus, Pavol
-Rusnak, Aaron Voisine and Sean Bowe. It is unchanged from
-bip-0039/english.txt in https://github.com/bitcoin/bips, downloaded on
-24 November 2026, SHA-256
+The recovery-phrase finder carries the English word list of BIP 39,
+"Mnemonic code for generating deterministic keys", by Marek Palatinus,
+Pavol Rusnak, Aaron Voisine and Sean Bowe. The list is kept in
+internal/lists/plain/recovery-words.txt and is packed into both
+executables. It is unchanged from bip-0039/english.txt in
+https://github.com/bitcoin/bips, downloaded on 24 November 2026,
+SHA-256
 2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda.
 BIP 39 is licensed under the MIT licence, which follows.
 

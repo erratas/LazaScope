@@ -13,13 +13,13 @@ import (
 // downloaded from github.com/bitcoin/bips (bip-0039/english.txt) on
 // 24 November 2026.
 func TestTheWordList(t *testing.T) {
-	sum := sha256.Sum256([]byte(english))
+	sum := sha256.Sum256([]byte(english()))
 	if got := hex.EncodeToString(sum[:]); got != "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda" {
-		t.Fatalf("english.txt has the fingerprint %s, not the published list's", got)
+		t.Fatalf("the list recovery-words has the fingerprint %s, not the published list's", got)
 	}
-	words := strings.Fields(english)
-	if len(words) != 2048 || len(list) != 2048 {
-		t.Fatalf("%d words, %d different: want 2048", len(words), len(list))
+	words := strings.Fields(english())
+	if len(words) != 2048 || len(list()) != 2048 {
+		t.Fatalf("%d words, %d different: want 2048", len(words), len(list()))
 	}
 	if !sort.StringsAreSorted(words) {
 		t.Error("the list is not in alphabetical order")
@@ -48,7 +48,7 @@ func phraseOf(entropy []byte) string {
 	}
 	fmt.Fprintf(&bits, "%08b", sum[0])
 	all := bits.String()[:len(entropy)*8+len(entropy)*8/32]
-	words := strings.Fields(english)
+	words := strings.Fields(english())
 	var out []string
 	for i := 0; i < len(all); i += 11 {
 		var index int
@@ -159,8 +159,8 @@ func TestFind(t *testing.T) {
 		{"eleven words", strings.Join(strings.Fields(twelve)[:11], " "), nil},
 		{"broken by another word", strings.Join(strings.Fields(twelve)[:6], " ") + " wallet " + strings.Join(strings.Fields(twelve)[6:], " "), nil},
 		{"broken by an accented word", strings.Join(strings.Fields(twelve)[:6], " ") + " café " + strings.Join(strings.Fields(twelve)[6:], " "), nil},
-		{"the word list itself", english, []Hit{{Line: 1, Words: 2048, List: true}}},
-		{"the word list under a heading", "word list\n" + english, []Hit{{Line: 1, Words: 2050, List: true}}},
+		{"the word list itself", english(), []Hit{{Line: 1, Words: 2048, List: true}}},
+		{"the word list under a heading", "word list\n" + english(), []Hit{{Line: 1, Words: 2050, List: true}}},
 		{"twelve words in the list's own order", "abandon ability able about above absent absorb abstract absurd abuse access accident", []Hit{{Line: 1, Words: 12, List: true}}},
 		{"ordinary writing", "The meeting is on Tuesday at ten. Please bring the report and a pen, and tell Sam about the new rota before the weekend.", nil},
 		{"nothing", "", nil},

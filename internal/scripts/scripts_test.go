@@ -57,7 +57,7 @@ func TestSigns(t *testing.T) {
 		}
 	}
 	// Every sign is a whole sentence, and none passes judgement.
-	for _, sign := range signs {
+	for _, sign := range signs() {
 		if !strings.HasPrefix(sign.says, "It ") || !strings.HasSuffix(sign.says, ".") || len(sign.words) == 0 {
 			t.Errorf("the sign %q is not a sentence with words to look for", sign.says)
 		}

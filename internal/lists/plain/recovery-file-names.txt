@@ -1,0 +1,6 @@
+# Words in a file's name that point to a recovery phrase, such as seed.txt
+# or "my wallet.docx". A run of recovery words in a file named like this is
+# reported as likely to be a phrase. The file's name is turned into small
+# letters first. This is one pattern, written the way Go writes patterns.
+
+seed|phrase|mnemonic|recovery|wallet|crypto|bitcoin|electrum|metamask|exodus|phantom|trezor|keystore|(12|24) ?words|(^|[^a-z])(btc|eth|ledger|secrets?)([^a-z]|$)

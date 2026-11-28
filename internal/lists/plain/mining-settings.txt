@@ -1,0 +1,8 @@
+# Settings that only one miner takes on its command line. A running
+# program with one of them on its command line is reported as that miner.
+#
+# Each group is a miner, with its settings under its name.
+
+= XMRig
+--donate-level
+--cpu-max-threads-hint

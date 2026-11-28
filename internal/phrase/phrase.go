@@ -14,31 +14,35 @@
 //
 // The word list is BIP 39's English list (bip-0039/english.txt in
 // github.com/bitcoin/bips), under the MIT licence; see
-// THIRD-PARTY-NOTICES.txt. Electrum's new seeds use the same list.
+// THIRD-PARTY-NOTICES.txt. Electrum's new seeds use the same list. It is
+// kept with LazaScope's other lists, as recovery-words
+// (internal/lists/plain/recovery-words.txt).
 package phrase
 
 import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/sha512"
-	_ "embed"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"lazascope/internal/lists"
 )
 
-//go:embed english.txt
-var english string
+// english returns the word list as it is published.
+func english() string { return lists.Text("recovery-words") }
 
 // list holds each word's place in the list, from 0 to 2047.
-var list = func() map[string]int {
-	words := strings.Fields(english)
+var list = sync.OnceValue(func() map[string]int {
+	words := strings.Fields(english())
 	out := make(map[string]int, len(words))
 	for i, w := range words {
 		out[w] = i
 	}
 	return out
-}()
+})
 
 // Lengths are the lengths a BIP 39 phrase can have, longest first.
 var Lengths = []int{24, 21, 18, 15, 12}
@@ -53,7 +57,7 @@ func Valid(words []string) bool {
 	}
 	bits := make([]byte, 0, n*11)
 	for _, w := range words {
-		index, ok := list[w]
+		index, ok := list()[w]
 		if !ok {
 			return false
 		}
@@ -89,7 +93,7 @@ func Electrum(words []string) bool {
 		return false
 	}
 	for _, w := range words {
-		if _, ok := list[w]; !ok {
+		if _, ok := list()[w]; !ok {
 			return false
 		}
 	}
@@ -145,7 +149,7 @@ func Find(text string) []Hit {
 		}
 		w := strings.ToLower(word.String())
 		word.Reset()
-		if _, ok := list[w]; ok {
+		if _, ok := list()[w]; ok {
 			if len(run) == 0 {
 				start = line
 			}
@@ -198,7 +202,7 @@ func asciiLetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 
 func ordered(run []string) bool {
 	out := 0
 	for i := 1; i < len(run); i++ {
-		if list[run[i]] <= list[run[i-1]] {
+		if list()[run[i]] <= list()[run[i-1]] {
 			out++
 		}
 	}

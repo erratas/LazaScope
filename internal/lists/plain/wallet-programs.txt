@@ -1,0 +1,21 @@
+# Wallet programs, by the name of their file.
+#
+# Each row: the file's name | the wallet | "keys" when the program holds the
+# keys to coins, otherwise "no keys" (the programs that go with a hardware
+# wallet hold none). A star in a name stands for any letters: Electrum's
+# file carries its version in its name, such as electrum-4.5.8.exe.
+
+atomic wallet.exe | Atomic Wallet | keys
+bitcoin-qt.exe | Bitcoin Core | keys
+coinomi.exe | Coinomi | keys
+electrum-*.exe | Electrum | keys
+electrum.exe | Electrum | keys
+exodus.exe | Exodus | keys
+guarda.exe | Guarda | keys
+ledger live.exe | Ledger Live | no keys
+litecoin-qt.exe | Litecoin Core | keys
+monero-wallet-gui.exe | Monero | keys
+sparrow.exe | Sparrow | keys
+trezor suite.exe | Trezor Suite | no keys
+wasabi wallet.exe | Wasabi Wallet | keys
+wassabee.exe | Wasabi Wallet | keys

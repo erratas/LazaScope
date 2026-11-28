@@ -1,0 +1,12 @@
+# The made-up wallet addresses that the clipboard test copies, to see
+# whether a program on the PC swaps a copied address for one of its own.
+# They belong to nobody. Each fails its own checksum, which the tests
+# prove, so no wallet would accept one: an old-style Bitcoin address, a
+# new-style (bech32) Bitcoin address, and an Ethereum address whose mix of
+# capital and small letters breaks its checksum.
+#
+# Each row: the kind of address | the address.
+
+Bitcoin | 1LazaScopeTestAddressDoNotUse
+Bitcoin (bc1) | bc1qqpzry9x8gfqpzry9x8gfqpzry9x8gf2tvdw0s3
+Ethereum | 0xAbCdEf0123456789aBcDeF0123456789AbCdEf01

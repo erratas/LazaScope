@@ -17,6 +17,10 @@ go build -buildvcs=false -trimpath -ldflags '-H=windowsgui -s -w' -o dist/LazaSc
 if ($LASTEXITCODE -ne 0) { throw 'LazaScope build failed.' }
 go build -buildvcs=false -trimpath -ldflags '-s -w' -o dist/lazascope-cli.exe ./cmd/lazascope-cli
 if ($LASTEXITCODE -ne 0) { throw 'Command-line tool build failed.' }
+# The lists the programs work from are carried packed. None may be readable in
+# the programs, or antivirus software takes them for what the lists describe.
+go run -buildvcs=false ./tools/lists scan dist/LazaScope.exe dist/lazascope-cli.exe
+if ($LASTEXITCODE -ne 0) { throw 'A list can be read in the built programs.' }
 # Plants harmless test items in this account's own Run list and folders,
 # checks that each is flagged, and removes them again. See VALIDATION.md.
 go run -buildvcs=false ./cmd/verify

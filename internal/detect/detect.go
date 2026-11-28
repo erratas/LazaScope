@@ -5,16 +5,20 @@
 //
 // Each detection is written out here in plain Go, with its reason, the
 // MITRE ATT&CK technique it stands for and a test that makes it fire, so
-// that anyone can read exactly what it matches. It is pure: it never
-// touches the PC.
+// that anyone can read exactly what it matches. The pieces of a command
+// line that a detection looks for are named in words.go, and their text is
+// in the list watch-words (internal/lists/plain/watch-words.txt). It is
+// pure: it never touches the PC.
 package detect
 
 import (
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"lazascope/internal/cmdline"
+	"lazascope/internal/lists"
 	"lazascope/internal/rules"
 	"lazascope/internal/winpath"
 )
@@ -70,11 +74,19 @@ var Techniques = map[string]string{
 }
 
 var (
-	office  = set("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "msaccess.exe", "mspub.exe", "onenote.exe", "visio.exe")
-	shells  = set("cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "certutil.exe", "bitsadmin.exe", "msiexec.exe")
-	posh    = set("powershell.exe", "pwsh.exe", "powershell_ise.exe")
-	web     = regexp.MustCompile(`(?i)\bhttps?://`)
-	fetches = regexp.MustCompile(`(?i)\b(invoke-webrequest|iwr|invoke-restmethod|irm|downloadstring|downloadfile|downloaddata|start-bitstransfer|wget|curl)\b`)
+	office = set("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "msaccess.exe", "mspub.exe", "onenote.exe", "visio.exe")
+	shells = set("cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe", "certutil.exe", "bitsadmin.exe", "msiexec.exe")
+	posh   = set("powershell.exe", "pwsh.exe", "powershell_ise.exe")
+	web    = regexp.MustCompile(`(?i)\bhttps?://`)
+	// fetches finds a PowerShell command that fetches something from the
+	// internet: any of the words in the list watch-fetch-words.
+	fetches = sync.OnceValue(func() *regexp.Regexp {
+		var words []string
+		for _, word := range lists.Lines("watch-fetch-words") {
+			words = append(words, regexp.QuoteMeta(word))
+		}
+		return regexp.MustCompile(`(?i)\b(` + strings.Join(words, "|") + `)\b`)
+	})
 )
 
 func set(names ...string) map[string]bool {
@@ -101,11 +113,11 @@ var All = []Detection{
 		func(e Event, name, command string) bool {
 			switch {
 			case name == "certutil.exe":
-				return web.MatchString(command) && (strings.Contains(command, "urlcache") || strings.Contains(command, "verifyctl"))
+				return web.MatchString(command) && (has(command, urlcache) || has(command, verifyctl))
 			case name == "bitsadmin.exe":
-				return strings.Contains(command, "/transfer") || strings.Contains(command, "/addfile")
+				return has(command, transferSwitch) || has(command, addFileSwitch)
 			case posh[name]:
-				return web.MatchString(command) && fetches.MatchString(command)
+				return web.MatchString(command) && fetches().MatchString(command)
 			}
 			return false
 		}},
@@ -113,25 +125,25 @@ var All = []Detection{
 		"certutil is a certificate tool. Its -decode switch turns text back into a program, a known way to bring a program past filters as harmless-looking text.",
 		rules.Medium, []string{"T1140"},
 		func(_ Event, name, command string) bool {
-			return name == "certutil.exe" && (strings.Contains(command, "-decode") || strings.Contains(command, "/decode"))
+			return name == "certutil.exe" && (has(command, decodeDash) || has(command, decodeSlash))
 		}},
 	{"mshta-remote", "mshta ran a script from the internet or from its command line",
 		"mshta runs HTML applications. Pointed at a web address, or handed a script directly, it runs that script with the user's rights, past most controls.",
 		rules.High, []string{"T1218.005"},
 		func(_ Event, name, command string) bool {
-			return name == "mshta.exe" && (web.MatchString(command) || strings.Contains(command, "javascript:") || strings.Contains(command, "vbscript:"))
+			return name == "mshta.exe" && (web.MatchString(command) || has(command, javascriptScheme) || has(command, vbscriptScheme))
 		}},
 	{"regsvr32-scriptlet", "regsvr32 was told to run a script",
 		"regsvr32 registers program parts. Given /i: with a web address or scrobj.dll, it fetches and runs a script instead, a trick known as Squiblydoo.",
 		rules.High, []string{"T1218.010"},
 		func(_ Event, name, command string) bool {
-			return name == "regsvr32.exe" && (strings.Contains(command, "scrobj.dll") || (strings.Contains(command, "/i:") && web.MatchString(command)))
+			return name == "regsvr32.exe" && (has(command, scriptletLibrary) || (has(command, fromSwitch) && web.MatchString(command)))
 		}},
 	{"rundll32-script", "rundll32 was told to run a script",
 		"rundll32 starts functions inside program libraries. Handed javascript: or mshtml's RunHTMLApplication, it runs a script instead.",
 		rules.High, []string{"T1218.011"},
 		func(_ Event, name, command string) bool {
-			return name == "rundll32.exe" && (strings.Contains(command, "javascript:") || strings.Contains(command, "runhtmlapplication"))
+			return name == "rundll32.exe" && (has(command, javascriptScheme) || has(command, runHTMLApplication))
 		}},
 	{"backups-deleted", "A command deleted Windows' backup copies or recovery",
 		"Ransomware deletes the copies Windows keeps of files (shadow copies) and switches off recovery before it locks the files, so that they cannot be got back. Almost nothing else does.",
@@ -139,15 +151,15 @@ var All = []Detection{
 		func(_ Event, name, command string) bool {
 			switch name {
 			case "vssadmin.exe":
-				return strings.Contains(command, "delete") && strings.Contains(command, "shadows") || strings.Contains(command, "resize shadowstorage")
+				return has(command, deleteWord) && has(command, shadows) || has(command, resizeShadowStorage)
 			case "wmic.exe":
-				return strings.Contains(command, "shadowcopy") && strings.Contains(command, "delete")
+				return has(command, shadowCopy) && has(command, deleteWord)
 			case "wbadmin.exe":
-				return strings.Contains(command, "delete") && (strings.Contains(command, "catalog") || strings.Contains(command, "systemstatebackup") || strings.Contains(command, "backup"))
+				return has(command, deleteWord) && (has(command, catalog) || has(command, systemStateBackup) || has(command, backup))
 			case "bcdedit.exe":
-				return strings.Contains(command, "recoveryenabled") && strings.Contains(command, "no") || strings.Contains(command, "ignoreallfailures")
+				return has(command, recoveryEnabled) && has(command, no) || has(command, ignoreAllFailures)
 			}
-			return posh[name] && strings.Contains(command, "win32_shadowcopy") && (strings.Contains(command, "delete") || strings.Contains(command, "remove-"))
+			return posh[name] && has(command, shadowCopyClass) && (has(command, deleteWord) || has(command, removeDash))
 		}},
 	{"account-created", "A command made an account, or made one an administrator",
 		"Attackers add an account of their own, or raise one to administrator, so that they can come back.",
@@ -156,42 +168,42 @@ var All = []Detection{
 			if name != "net.exe" && name != "net1.exe" {
 				return false
 			}
-			return strings.Contains(command, "/add") && (strings.Contains(command, " user ") || strings.Contains(command, " localgroup "))
+			return has(command, addSwitch) && (has(command, userWord) || has(command, localGroupWord))
 		}},
 	{"task-created", "A command set up a scheduled task",
 		"A scheduled task starts a program at set times or at sign-in. Installers make them, and so does malware that wants to stay.",
 		rules.Low, []string{"T1053.005"},
 		func(_ Event, name, command string) bool {
-			return name == "schtasks.exe" && strings.Contains(command, "/create")
+			return name == "schtasks.exe" && has(command, createSwitch)
 		}},
 	{"run-key-added", "A command added a program to the registry's Run list",
 		"A line in the registry's Run list starts a program at every sign-in. Adding one from the command line is a quick way to stay on a PC.",
 		rules.Medium, []string{"T1547.001", "T1112"},
 		func(_ Event, name, command string) bool {
-			return (name == "reg.exe" && strings.Contains(command, " add ") || posh[name] && strings.Contains(command, "new-itemproperty")) &&
-				strings.Contains(command, `\currentversion\run`)
+			return (name == "reg.exe" && has(command, addWord) || posh[name] && has(command, newItemProperty)) &&
+				has(command, runKey)
 		}},
 	{"defender-changed", "A command switched off part of Defender, or told it to skip a place",
 		"Malware tells the antivirus to skip its folder, or switches parts of it off, before doing anything else.",
 		rules.High, []string{"T1685"},
 		func(_ Event, name, command string) bool {
-			if posh[name] && (strings.Contains(command, "add-mppreference") && strings.Contains(command, "exclusion") ||
-				strings.Contains(command, "set-mppreference") && (strings.Contains(command, "-disable") || strings.Contains(command, "exclusion"))) {
+			if posh[name] && (has(command, addPreference) && has(command, exclusion) ||
+				has(command, setPreference) && (has(command, disableDash) || has(command, exclusion))) {
 				return true
 			}
-			return name == "sc.exe" && strings.Contains(command, "windefend") && (strings.Contains(command, "stop") || strings.Contains(command, "disabled"))
+			return name == "sc.exe" && has(command, defenderService) && (has(command, stop) || has(command, disabled))
 		}},
 	{"lsass-dump", "A command copied the memory of the part of Windows that holds passwords",
 		"lsass.exe holds the passwords of signed-in accounts in its memory. Copying that memory out, with ProcDump or a function in comsvcs.dll, is how attackers take them.",
 		rules.High, []string{"T1003.001"},
 		func(_ Event, name, command string) bool {
-			return strings.Contains(command, "lsass") && (strings.HasPrefix(name, "procdump") || strings.Contains(command, "minidump") || strings.Contains(command, "comsvcs"))
+			return has(command, lsass) && (strings.HasPrefix(name, procdump.text()) || has(command, minidump) || has(command, comsvcs))
 		}},
 	{"wmic-process", "wmic was used to start a program",
 		"wmic process call create starts a program through Windows Management Instrumentation, which hides who started it. Attackers use it to move about and to run things quietly.",
 		rules.Medium, []string{"T1047"},
 		func(_ Event, name, command string) bool {
-			return name == "wmic.exe" && strings.Contains(command, "process") && strings.Contains(command, "call") && strings.Contains(command, "create")
+			return name == "wmic.exe" && has(command, process) && has(command, call) && has(command, create)
 		}},
 	{"started-from-downloads", "A program started from a temporary or download folder",
 		"Installers and portable tools often run from Downloads. So does malware that was just fetched, before it settles somewhere else.",

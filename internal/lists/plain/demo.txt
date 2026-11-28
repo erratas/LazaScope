@@ -1,0 +1,36 @@
+# The made-up pieces of the --demo PC that look, on their own, like the
+# real thing: a scheduled task with a scrambled command, and the names that
+# antivirus programs give to what they stop. None of it is real and none of
+# it is ever run. LazaScope only shows it, so that anyone can see what a
+# finding looks like without having one. internal/sample/sample.go puts the
+# made-up PC together.
+#
+# Each line is a name, a colon, and the piece.
+
+# The scheduled task with a scrambled command. Its encoded part is the
+# beginning of a command that downloads something, cut short so that it
+# could do nothing even if it were run.
+hidden task: powershell.exe -NoP -W Hidden -Enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAIABOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ACkALgBEAG8AdwBuAGwAbwBhAGQA
+
+# What the made-up antivirus says of that command when asked
+hidden task verdict: TrojanDownloader:PowerShell/Example.A!amsi
+
+# What the made-up antivirus stopped twelve days ago
+stopped download: Trojan:Win32/Wacatac.B!ml
+
+# What made-up engines on VirusTotal say of the program that borrows the
+# name of a part of Windows, and of an unsigned photo sorter. Each engine's
+# line is the engine, an upright bar, and the name it gives.
+impostor label: trojan.fakesvc/example
+impostor engine 1: Contoso Defend | Trojan:Win32/FakeSvc.A
+impostor engine 2: Fabrikam Shield | Win32.Trojan.FakeSvc
+impostor engine 3: Litware Antivirus | Trojan.Agent.Example
+impostor engine 4: Northwind AV | Gen:Variant.FakeSvc.1
+impostor engine 5: Tailspin Secure | Suspicious.Svc
+sorter engine 1: Tailspin Secure | Heuristic.Unsigned.Generic
+
+# Where the made-up Electrum wallet keeps its files, under the account's folder
+wallet files: AppData\Roaming\Electrum\wallets
+
+# Where the made-up shopping extension sits, under the account's folder
+extension folder: AppData\Local\Microsoft\Edge\User Data\Default\Extensions\kjdnpgcaeoblhikmnpiklmnopqrstuvw\3.4.1_0

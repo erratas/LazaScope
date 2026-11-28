@@ -2,10 +2,32 @@ package rules
 
 import (
 	"strings"
+	"sync"
 
 	"lazascope/internal/cmdline"
+	"lazascope/internal/lists"
 	"lazascope/internal/winpath"
 )
+
+// commandSigns holds the words that give each way of hiding away, as the
+// list command-signs has them (internal/lists/plain/command-signs.txt), by
+// the name of their group.
+var commandSigns = sync.OnceValue(func() map[string][]string {
+	out := map[string][]string{}
+	for _, group := range lists.Groups("command-signs") {
+		out[group.Name] = group.Entries
+	}
+	return out
+})
+
+// hidingWords returns the words of one group of the list command-signs.
+func hidingWords(group string) []string {
+	words := commandSigns()[group]
+	if len(words) == 0 {
+		panic("lazascope: the list command-signs has no group named " + group)
+	}
+	return words
+}
 
 // Scrambled looks at a command for the ways an attacker hides what it does,
 // and returns each one it finds in plain words. Nothing found gives nil.
@@ -35,22 +57,22 @@ func Scrambled(program, command string) []string {
 	if cmdline.Encoded(command) {
 		add("It hands PowerShell its instructions in an encoded form, which hides what they say.")
 	}
-	if has("frombase64string", "[convert]::", "-bxor", "gzipstream", "deflatestream", "[text.encoding]", "[system.text.encoding]", "certutil -decode", "certutil.exe -decode", "certutil /decode") ||
+	if has(hidingWords("unpacks hidden text")...) ||
 		strings.Count(joined, "[char]") >= 3 {
 		add("It unpacks or decodes hidden text before running it.")
 	}
 	// A line that only reads one named script file and runs it hides nothing:
 	// the commands are in that file, which the rule for scripts speaks of.
 	_, loads := cmdline.Loads(cmdline.PowerShellCommand(command))
-	if !loads && has("invoke-expression", "iex ", "iex(", "|iex", "| iex", "iex\"", "iex'") {
+	if !loads && has(hidingWords("runs text as commands")...) {
 		add("It runs a piece of text as commands, so the real commands are not on the line.")
 	}
 	web := strings.Contains(joined, "http://") || strings.Contains(joined, "https://") || strings.Contains(joined, "ftp://")
-	if has("downloadstring", "downloadfile", "downloaddata", "net.webclient", "invoke-webrequest", "invoke-restmethod", "start-bitstransfer", "msxml2.xmlhttp", "winhttp.winhttprequest", "-urlcache", "/urlcache", "/transfer") ||
-		(web && has("iwr ", "irm ", "curl ", "wget ", "bitsadmin")) || (web && (stem == "mshta" || stem == "regsvr32" || stem == "msiexec" || stem == "rundll32")) {
+	if has(hidingWords("fetches")...) ||
+		(web && has(hidingWords("fetches from an address")...)) || (web && (stem == "mshta" || stem == "regsvr32" || stem == "msiexec" || stem == "rundll32")) {
 		add("It fetches something from the internet and runs it.")
 	}
-	if has("javascript:", "vbscript:") || (stem == "regsvr32" && has("scrobj.dll")) {
+	if has(hidingWords("script on the command line")...) || (stem == "regsvr32" && has(hidingWords("scriptlet library")...)) {
 		add("It makes a Windows tool run script that is written on the command line itself.")
 	}
 	if strings.Count(lower, "^") >= 4 || strings.Count(lower, "`") >= 4 || strings.Count(lower, `"+"`)+strings.Count(lower, `'+'`)+strings.Count(lower, `" + "`)+strings.Count(lower, `' + '`) >= 3 || strings.Contains(lower, ":~") {

@@ -15,7 +15,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
+	"lazascope/internal/lists"
 	"lazascope/internal/model"
 )
 
@@ -25,14 +27,25 @@ type Folders struct {
 	Roaming string // such as C:\Users\sam\AppData\Roaming
 }
 
-// The browsers built on Chromium, and where each keeps its profiles.
-var chromium = []struct{ name, folder, store string }{
-	{"Google Chrome", `Google\Chrome\User Data`, "the Chrome Web Store"},
-	{"Microsoft Edge", `Microsoft\Edge\User Data`, "the Chrome Web Store"},
-	{"Brave", `BraveSoftware\Brave-Browser\User Data`, "the Chrome Web Store"},
-	{"Vivaldi", `Vivaldi\User Data`, "the Chrome Web Store"},
-	{"Opera", `Opera Software\Opera Stable`, "the Chrome Web Store"},
-}
+// browser is a web browser and the folder where it keeps its profiles.
+type browser struct{ name, folder string }
+
+// known holds the browsers, as the list browser-folders has them
+// (internal/lists/plain/browser-folders.txt): the ones built on Chromium,
+// and Firefox, whose records are of another kind.
+var known = sync.OnceValue(func() (out struct {
+	chromium []browser
+	firefox  string
+}) {
+	for _, row := range lists.Rows("browser-folders", 2) {
+		if row[0] == "Firefox" {
+			out.firefox = row[1]
+			continue
+		}
+		out.chromium = append(out.chromium, browser{name: row[0], folder: row[1]})
+	}
+	return out
+})
 
 // most is the largest record file that is read. A real one is well under this.
 const most = 64 << 20
@@ -40,7 +53,7 @@ const most = 64 << 20
 // List returns the extensions of every browser found, and a note for each
 // record that was there but could not be read.
 func List(f Folders) (extensions []model.Extension, unread []string) {
-	for _, browser := range chromium {
+	for _, browser := range known().chromium {
 		// Opera keeps its records with the roaming settings, the rest with the local ones.
 		root := filepath.Join(f.Local, browser.folder)
 		if browser.name == "Opera" {
@@ -71,9 +84,9 @@ func List(f Folders) (extensions []model.Extension, unread []string) {
 			extensions = append(extensions, found...)
 		}
 	}
-	profiles, _ := os.ReadDir(filepath.Join(f.Roaming, `Mozilla\Firefox\Profiles`))
+	profiles, _ := os.ReadDir(filepath.Join(f.Roaming, known().firefox))
 	for _, profile := range profiles {
-		path := filepath.Join(f.Roaming, `Mozilla\Firefox\Profiles`, profile.Name(), "extensions.json")
+		path := filepath.Join(f.Roaming, known().firefox, profile.Name(), "extensions.json")
 		data, err := read(path)
 		if err != nil {
 			continue // a profile that was never used has no record

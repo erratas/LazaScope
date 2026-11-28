@@ -1,0 +1,15 @@
+# The PowerShell commands that fetch something from the internet. When
+# PowerShell starts with one of these and a web address on its command
+# line, the live watch reports a download. Each is looked for as a whole
+# word, in capitals or small letters.
+
+invoke-webrequest
+iwr
+invoke-restmethod
+irm
+downloadstring
+downloadfile
+downloaddata
+start-bitstransfer
+wget
+curl

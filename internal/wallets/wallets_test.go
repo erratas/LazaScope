@@ -35,10 +35,27 @@ func TestJudge(t *testing.T) {
 		}
 	}
 	// Every number in the catalogue is written as its store writes it.
-	for _, b := range brands {
-		for _, id := range b.chromium {
+	known := map[string]bool{}
+	for _, b := range brands() {
+		known[b.name] = true
+		for _, id := range b.ids("chromium") {
 			if len(id) != 32 || strings.Trim(id, "abcdefghijklmnop") != "" {
 				t.Errorf("%s: %q is not a Chrome Web Store number", b.name, id)
+			}
+		}
+		if len(b.ids("chromium"))+len(b.ids("firefox")) == 0 {
+			t.Errorf("%s has no number in the list wallet-extensions", b.name)
+		}
+	}
+	// The list of numbers names only wallets the catalogue judges, for
+	// kinds of browser it knows.
+	for name, byKind := range numbers() {
+		if !known[name] {
+			t.Errorf("the list wallet-extensions names %s, which the catalogue does not judge", name)
+		}
+		for kind := range byKind {
+			if kind != "chromium" && kind != "firefox" {
+				t.Errorf("the list wallet-extensions gives %s a number for %q, which is no kind of browser", name, kind)
 			}
 		}
 	}
@@ -84,14 +101,15 @@ func TestMinerAndPrograms(t *testing.T) {
 	for _, c := range []struct {
 		p    model.Process
 		want bool
+		how  string
 	}{
-		{model.Process{Name: "xmrig.exe", File: model.File{Path: `C:\Users\sam\AppData\Roaming\xmrig.exe`}}, true},
-		{model.Process{Name: "svc.exe", File: model.File{Path: `C:\ProgramData\svc.exe`}, Command: `svc.exe -o stratum+ssl://pool.example.com:443`}, true},
-		{model.Process{Name: "svc.exe", File: model.File{Path: `C:\ProgramData\svc.exe`}, Command: `svc.exe --donate-level 1 -o pool:3333`}, true},
-		{model.Process{Name: "chrome.exe", File: model.File{Path: `C:\Program Files\Google\Chrome\Application\chrome.exe`}, Command: `chrome.exe --type=renderer`}, false},
+		{model.Process{Name: "xmrig.exe", File: model.File{Path: `C:\Users\sam\AppData\Roaming\xmrig.exe`}}, true, "its file has the name of a mining program"},
+		{model.Process{Name: "svc.exe", File: model.File{Path: `C:\ProgramData\svc.exe`}, Command: `svc.exe -o stratum+ssl://pool.example.com:443`}, true, "it was told to join a mining pool (stratum+ssl://)"},
+		{model.Process{Name: "svc.exe", File: model.File{Path: `C:\ProgramData\svc.exe`}, Command: `svc.exe --donate-level 1 -o pool:3333`}, true, "its command line carries the settings of the miner XMRig"},
+		{model.Process{Name: "chrome.exe", File: model.File{Path: `C:\Program Files\Google\Chrome\Application\chrome.exe`}, Command: `chrome.exe --type=renderer`}, false, ""},
 	} {
-		if _, got := Miner(c.p); got != c.want {
-			t.Errorf("%s %q: %v", c.p.Name, c.p.Command, got)
+		if how, got := Miner(c.p); got != c.want || how != c.how {
+			t.Errorf("%s %q: %v, %q", c.p.Name, c.p.Command, got, how)
 		}
 	}
 	for path, want := range map[string]string{`C:\Program Files\Electrum\electrum-4.5.8.exe`: "Electrum", `C:\Users\sam\AppData\Local\exodus\app-25.1.0\Exodus.exe`: "Exodus",

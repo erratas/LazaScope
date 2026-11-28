@@ -1,0 +1,198 @@
+# The remote-control programs LazaScope knows by name. Every one of them
+# is honest software. They are listed because support scams and intruders
+# use the same programs, and the owner of a PC should know if one is there.
+#
+# Each group is one program. Under its name:
+#   programs:   the names of its running programs, without .exe
+#   services:   the names of its services
+#   installed:  words found in its name in the list of installed apps
+#   built in    it comes with Windows, so only a running copy is worth a mention
+# Names on one line are parted by commas. All are in small letters.
+
+= AnyDesk
+programs: anydesk
+services: anydesk
+installed: anydesk
+
+= TeamViewer
+programs: teamviewer, teamviewer_service, tv_w32, tv_x64
+services: teamviewer
+installed: teamviewer
+
+= RustDesk
+programs: rustdesk
+services: rustdesk
+installed: rustdesk
+
+= Chrome Remote Desktop
+programs: remoting_host, remote_assistance_host, remoting_desktop
+services: chromoting
+installed: chrome remote desktop
+
+= Splashtop
+programs: srservice, srmanager, srfeature, sragent
+services: splashtopremoteservice
+installed: splashtop
+
+= LogMeIn
+programs: logmein, lmiguardiansvc, logmeinsystray
+services: logmein, lmiguardiansvc
+installed: logmein client, logmein pro, logmein rescue
+
+= GoToMyPC
+programs: g2comm, g2svc, g2pre, g2tray
+services: gotomypc
+installed: gotomypc
+
+= GoTo Resolve
+programs: gotoresolve, goto.resolve
+installed: goto resolve, gotoassist
+
+= ScreenConnect (ConnectWise Control)
+programs: screenconnect.clientservice, screenconnect.windowsclient
+services: screenconnect client
+installed: screenconnect, connectwise control
+
+= Atera
+programs: ateraagent
+services: ateraagent
+installed: ateraagent, atera agent
+
+= NinjaOne
+programs: ninjarmmagent, ninjarmmagentpatcher
+services: ninjarmmagent
+installed: ninjarmm, ninjaone
+
+= Parsec
+programs: parsecd, pservice
+services: parsec
+installed: parsec
+
+= Radmin Server
+programs: rserver3
+services: rserver3
+installed: radmin server
+
+= Ammyy Admin
+programs: aa_v3, ammyy_admin
+services: ammyyadmin
+installed: ammyy
+
+= Supremo
+programs: supremo, supremoservice, supremohelper
+services: supremoservice
+installed: supremo
+
+= RemotePC
+programs: remotepcservice, remotepcdesktop, rpcsuite
+services: rpcservice, remotepcservice
+installed: remotepc
+
+= Zoho Assist
+programs: zaservice, za_connect, zohours
+services: zoho assist
+installed: zoho assist
+
+= DWService
+programs: dwagent, dwagsvc
+services: dwagent
+installed: dwagent, dwservice
+
+= NetSupport
+programs: client32
+services: client32
+installed: netsupport
+
+= Remote Utilities
+programs: rutserv, rfusclient
+services: rmanservice
+installed: remote utilities
+
+= AeroAdmin
+programs: aeroadmin
+services: aeroadmin
+installed: aeroadmin
+
+= DameWare
+programs: dwrcs, dwrcst
+services: dwmrcs
+installed: dameware
+
+= BeyondTrust Remote Support (Bomgar)
+programs: bomgar-scc, bomgar-rep, bomgar-pac
+installed: bomgar, beyondtrust remote support
+
+= MeshCentral
+programs: meshagent
+services: mesh agent
+installed: mesh agent, meshcentral
+
+= Tactical RMM
+programs: tacticalrmm
+services: tacticalrmm
+installed: tactical rmm
+
+= NoMachine
+programs: nxserver, nxd, nxnode
+services: nxservice
+installed: nomachine
+
+= ISL Online
+programs: isllight, islalwaysonmonitor
+services: isl alwayson
+installed: isl light, isl alwayson
+
+= Getscreen.me
+programs: getscreen
+services: getscreen
+installed: getscreen
+
+= HopToDesk
+programs: hoptodesk
+services: hoptodesk
+installed: hoptodesk
+
+= LiteManager
+programs: romserver, romfusclient
+services: romservice
+installed: litemanager
+
+= Iperius Remote
+programs: iperiusremote
+installed: iperius remote
+
+= RealVNC Server
+programs: vncserver, winvnc4
+services: vncserver
+installed: vnc server, realvnc
+
+= TightVNC Server
+programs: tvnserver
+services: tvnserver
+installed: tightvnc
+
+= UltraVNC Server
+programs: winvnc
+services: uvnc_service
+installed: ultravnc
+
+= TigerVNC Server
+programs: winvnc4
+services: tigervnc
+installed: tigervnc
+
+= OpenSSH server
+programs: sshd
+services: sshd
+
+= Quick Assist
+built in
+programs: quickassist
+
+= Windows Remote Assistance
+built in
+programs: msra
+
+= Windows Remote Management
+built in
+services: winrm

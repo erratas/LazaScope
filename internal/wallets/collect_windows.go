@@ -21,7 +21,7 @@ func Collect(s *model.Snapshot) {
 	under := map[string]string{"appdata": os.Getenv("APPDATA"), "localappdata": os.Getenv("LOCALAPPDATA"), "documents": shellFolder("Personal")}
 	var found []model.Wallet
 	seen := map[string]bool{}
-	for _, f := range folders {
+	for _, f := range folders() {
 		base := under[f.under]
 		if base == "" || seen[f.wallet] {
 			continue

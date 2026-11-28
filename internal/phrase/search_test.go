@@ -105,7 +105,7 @@ func TestSearch(t *testing.T) {
 	twelve := vectors[1].phrase
 	write(t, filepath.Join(root, "Notes", "wallet.txt"), []byte("Exodus\n\n"+twelve+"\n"))
 	write(t, filepath.Join(root, "Notes", "odd words.md"), []byte("# Words\n\n"+strings.Repeat("abandon ", 12)+"\n"))
-	write(t, filepath.Join(root, "Projects", "app", "assets", "bip39.json"), []byte(`["`+strings.Join(strings.Fields(english), `","`)+`"]`))
+	write(t, filepath.Join(root, "Projects", "app", "assets", "bip39.json"), []byte(`["`+strings.Join(strings.Fields(english()), `","`)+`"]`))
 	write(t, filepath.Join(root, "Projects", "app", "node_modules", "lib", "README.md"), []byte(twelve)) // in a folder never entered
 	write(t, filepath.Join(root, "Projects", "app", "main_test.go"), []byte(twelve))                     // program code is not read
 	write(t, filepath.Join(root, "Projects", "app", "wallet.env"), []byte("MNEMONIC=\""+vectors[6].phrase+"\"\n"))

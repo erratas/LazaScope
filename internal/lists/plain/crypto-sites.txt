@@ -1,0 +1,20 @@
+# Cryptocurrency services whose sites thieves copy, with the domains that
+# are each service's own. A site whose address carries a service's word
+# without being one of its domains is reported as a look-alike.
+#
+# Each row: the service | the word in its address | its own domains |
+# "typos" when a spelling one letter away is caught too (only for a word
+# that is no ordinary word), otherwise "exact".
+
+MetaMask | metamask | metamask.io, metamask.com | typos
+Coinbase | coinbase | coinbase.com, cb-w.com, coinbase.us | typos
+Binance | binance | binance.com, binance.us, binance.org, binance.info, binance.cloud, bnbchain.org | exact
+Etherscan | etherscan | etherscan.io, etherscan.com | typos
+Uniswap | uniswap | uniswap.org | typos
+OpenSea | opensea | opensea.io | exact
+Trezor | trezor | trezor.io | exact
+Trust Wallet | trustwallet | trustwallet.com | exact
+Phantom | phantomwallet | phantom.app, phantom.com | exact
+Exodus | exoduswallet | exodus.com, exodus.io | exact
+Ledger | ledgerlive | ledger.com | exact
+Blockchain.com | blockchaincom | blockchain.com | exact

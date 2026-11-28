@@ -1,0 +1,14 @@
+# Where the web browsers keep their profiles, under the account's own
+# folders. LazaScope reads each profile's record of its extensions there.
+# It opens the records for reading and starts no browser. It never reads
+# saved passwords, cookies or history: it does not know where they are.
+#
+# Each row: the browser | the folder. Opera and Firefox keep theirs under
+# AppData\Roaming, the others under AppData\Local.
+
+Google Chrome | Google\Chrome\User Data
+Microsoft Edge | Microsoft\Edge\User Data
+Brave | BraveSoftware\Brave-Browser\User Data
+Vivaldi | Vivaldi\User Data
+Opera | Opera Software\Opera Stable
+Firefox | Mozilla\Firefox\Profiles

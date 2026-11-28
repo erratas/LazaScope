@@ -17,10 +17,12 @@ import (
 	"errors"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
 
+	"lazascope/internal/lists"
 	"lazascope/internal/model"
 	"lazascope/internal/sysdll"
 )
@@ -54,16 +56,19 @@ const unicodeText = 13 // CF_UNICODETEXT
 // Address is a made-up wallet address of one kind.
 type Address struct{ Kind, Text string }
 
-// Addresses are the made-up addresses the test copies. Each fails its own
-// checksum, which the tests prove: a Bitcoin address of the old kind whose
-// checksum does not hold, a Bitcoin address of the new kind (bech32) whose
-// checksum does not hold, and an Ethereum address whose mix of capital and
-// small letters breaks its checksum (EIP-55).
-var Addresses = []Address{
-	{"Bitcoin", "1LazaScopeTestAddressDoNotUse"},
-	{"Bitcoin (bc1)", "bc1q" + strings.Repeat("qpzry9x8gf", 3) + "2tvdw0s3"},
-	{"Ethereum", "0xAbCdEf0123456789aBcDeF0123456789AbCdEf01"},
-}
+// Addresses returns the made-up addresses the test copies, as the list
+// swap-test-addresses has them. Each fails its own checksum, which the tests
+// prove: a Bitcoin address of the old kind whose checksum does not hold, a
+// Bitcoin address of the new kind (bech32) whose checksum does not hold,
+// and an Ethereum address whose mix of capital and small letters breaks its
+// checksum (EIP-55).
+var Addresses = sync.OnceValue(func() []Address {
+	var out []Address
+	for _, row := range lists.Rows("swap-test-addresses", 2) {
+		out = append(out, Address{Kind: row[0], Text: row[1]})
+	}
+	return out
+})
 
 // ErrBusy is returned when another program keeps the clipboard open.
 var ErrBusy = errors.New("another program is holding the clipboard open; try again in a moment")
@@ -256,7 +261,7 @@ func Test(window uintptr, wait time.Duration) (result model.SwapTest, err error)
 			err = ErrNotRestored
 		}
 	}()
-	for _, a := range Addresses {
+	for _, a := range Addresses() {
 		result.Tried = append(result.Tried, a.Kind)
 		if err := put(window, a.Text); err != nil {
 			return result, err

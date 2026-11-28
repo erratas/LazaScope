@@ -3,7 +3,9 @@ package rules
 import (
 	"sort"
 	"strings"
+	"sync"
 
+	"lazascope/internal/lists"
 	"lazascope/internal/model"
 	"lazascope/internal/winpath"
 )
@@ -21,47 +23,32 @@ type remoteTool struct {
 // The remote-control programs LazaScope knows by name. Every one of them
 // is honest software. They are listed because support scams and intruders
 // use the same programs, and the owner of a PC should know if one is there.
-var remoteTools = []remoteTool{
-	{name: "AnyDesk", programs: []string{"anydesk"}, services: []string{"anydesk"}, installed: []string{"anydesk"}},
-	{name: "TeamViewer", programs: []string{"teamviewer", "teamviewer_service", "tv_w32", "tv_x64"}, services: []string{"teamviewer"}, installed: []string{"teamviewer"}},
-	{name: "RustDesk", programs: []string{"rustdesk"}, services: []string{"rustdesk"}, installed: []string{"rustdesk"}},
-	{name: "Chrome Remote Desktop", programs: []string{"remoting_host", "remote_assistance_host", "remoting_desktop"}, services: []string{"chromoting"}, installed: []string{"chrome remote desktop"}},
-	{name: "Splashtop", programs: []string{"srservice", "srmanager", "srfeature", "sragent"}, services: []string{"splashtopremoteservice"}, installed: []string{"splashtop"}},
-	{name: "LogMeIn", programs: []string{"logmein", "lmiguardiansvc", "logmeinsystray"}, services: []string{"logmein", "lmiguardiansvc"}, installed: []string{"logmein client", "logmein pro", "logmein rescue"}},
-	{name: "GoToMyPC", programs: []string{"g2comm", "g2svc", "g2pre", "g2tray"}, services: []string{"gotomypc"}, installed: []string{"gotomypc"}},
-	{name: "GoTo Resolve", programs: []string{"gotoresolve", "goto.resolve"}, installed: []string{"goto resolve", "gotoassist"}},
-	{name: "ScreenConnect (ConnectWise Control)", programs: []string{"screenconnect.clientservice", "screenconnect.windowsclient"}, services: []string{"screenconnect client"}, installed: []string{"screenconnect", "connectwise control"}},
-	{name: "Atera", programs: []string{"ateraagent"}, services: []string{"ateraagent"}, installed: []string{"ateraagent", "atera agent"}},
-	{name: "NinjaOne", programs: []string{"ninjarmmagent", "ninjarmmagentpatcher"}, services: []string{"ninjarmmagent"}, installed: []string{"ninjarmm", "ninjaone"}},
-	{name: "Parsec", programs: []string{"parsecd", "pservice"}, services: []string{"parsec"}, installed: []string{"parsec"}},
-	{name: "Radmin Server", programs: []string{"rserver3"}, services: []string{"rserver3"}, installed: []string{"radmin server"}},
-	{name: "Ammyy Admin", programs: []string{"aa_v3", "ammyy_admin"}, services: []string{"ammyyadmin"}, installed: []string{"ammyy"}},
-	{name: "Supremo", programs: []string{"supremo", "supremoservice", "supremohelper"}, services: []string{"supremoservice"}, installed: []string{"supremo"}},
-	{name: "RemotePC", programs: []string{"remotepcservice", "remotepcdesktop", "rpcsuite"}, services: []string{"rpcservice", "remotepcservice"}, installed: []string{"remotepc"}},
-	{name: "Zoho Assist", programs: []string{"zaservice", "za_connect", "zohours"}, services: []string{"zoho assist"}, installed: []string{"zoho assist"}},
-	{name: "DWService", programs: []string{"dwagent", "dwagsvc"}, services: []string{"dwagent"}, installed: []string{"dwagent", "dwservice"}},
-	{name: "NetSupport", programs: []string{"client32"}, services: []string{"client32"}, installed: []string{"netsupport"}},
-	{name: "Remote Utilities", programs: []string{"rutserv", "rfusclient"}, services: []string{"rmanservice"}, installed: []string{"remote utilities"}},
-	{name: "AeroAdmin", programs: []string{"aeroadmin"}, services: []string{"aeroadmin"}, installed: []string{"aeroadmin"}},
-	{name: "DameWare", programs: []string{"dwrcs", "dwrcst"}, services: []string{"dwmrcs"}, installed: []string{"dameware"}},
-	{name: "BeyondTrust Remote Support (Bomgar)", programs: []string{"bomgar-scc", "bomgar-rep", "bomgar-pac"}, installed: []string{"bomgar", "beyondtrust remote support"}},
-	{name: "MeshCentral", programs: []string{"meshagent"}, services: []string{"mesh agent"}, installed: []string{"mesh agent", "meshcentral"}},
-	{name: "Tactical RMM", programs: []string{"tacticalrmm"}, services: []string{"tacticalrmm"}, installed: []string{"tactical rmm"}},
-	{name: "NoMachine", programs: []string{"nxserver", "nxd", "nxnode"}, services: []string{"nxservice"}, installed: []string{"nomachine"}},
-	{name: "ISL Online", programs: []string{"isllight", "islalwaysonmonitor"}, services: []string{"isl alwayson"}, installed: []string{"isl light", "isl alwayson"}},
-	{name: "Getscreen.me", programs: []string{"getscreen"}, services: []string{"getscreen"}, installed: []string{"getscreen"}},
-	{name: "HopToDesk", programs: []string{"hoptodesk"}, services: []string{"hoptodesk"}, installed: []string{"hoptodesk"}},
-	{name: "LiteManager", programs: []string{"romserver", "romfusclient"}, services: []string{"romservice"}, installed: []string{"litemanager"}},
-	{name: "Iperius Remote", programs: []string{"iperiusremote"}, installed: []string{"iperius remote"}},
-	{name: "RealVNC Server", programs: []string{"vncserver", "winvnc4"}, services: []string{"vncserver"}, installed: []string{"vnc server", "realvnc"}},
-	{name: "TightVNC Server", programs: []string{"tvnserver"}, services: []string{"tvnserver"}, installed: []string{"tightvnc"}},
-	{name: "UltraVNC Server", programs: []string{"winvnc"}, services: []string{"uvnc_service"}, installed: []string{"ultravnc"}},
-	{name: "TigerVNC Server", programs: []string{"winvnc4"}, services: []string{"tigervnc"}, installed: []string{"tigervnc"}},
-	{name: "OpenSSH server", programs: []string{"sshd"}, services: []string{"sshd"}},
-	{name: "Quick Assist", programs: []string{"quickassist"}, builtIn: true},
-	{name: "Windows Remote Assistance", programs: []string{"msra"}, builtIn: true},
-	{name: "Windows Remote Management", services: []string{"winrm"}, builtIn: true},
-}
+//
+// They are written in the list remote-tools
+// (internal/lists/plain/remote-tools.txt), one group to a program.
+var remoteTools = sync.OnceValue(func() []remoteTool {
+	var out []remoteTool
+	for _, group := range lists.Groups("remote-tools") {
+		tool := remoteTool{name: group.Name}
+		for _, entry := range group.Entries {
+			kind, names, _ := strings.Cut(entry, ":")
+			switch kind {
+			case "programs":
+				tool.programs = lists.Items(names)
+			case "services":
+				tool.services = lists.Items(names)
+			case "installed":
+				tool.installed = lists.Items(names)
+			case "built in":
+				tool.builtIn = true
+			default:
+				panic("lazascope: the list remote-tools has a line that cannot be read under " + group.Name + ": " + entry)
+			}
+		}
+		out = append(out, tool)
+	}
+	return out
+})
 
 // RemoteTool is a remote-control program found on the PC.
 type RemoteTool struct {
@@ -77,7 +64,7 @@ type RemoteTool struct {
 // programs it knows by name.
 func RemoteTools(s *model.Snapshot) []RemoteTool {
 	var found []RemoteTool
-	for _, tool := range remoteTools {
+	for _, tool := range remoteTools() {
 		hit := RemoteTool{Name: tool.name}
 		seen := map[string]bool{}
 		note := func(evidence string) {

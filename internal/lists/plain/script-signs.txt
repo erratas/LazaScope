@@ -1,0 +1,168 @@
+# What a script can be seen to do, and the words that give it away.
+# LazaScope reads a script that starts by itself as text and looks for
+# these words in it. Nothing is run.
+#
+# Each group is one thing a script does, said as a sentence, with the
+# words under it. The words are looked for in small letters. The groups
+# are in order, the weightiest first.
+
+= It changes Microsoft Defender's settings.
+set-mppreference
+add-mppreference
+disableantispyware
+disablerealtimemonitoring
+windows defender\exclusions
+windows defender/exclusions
+
+= It removes the backup copies of files that Windows keeps.
+vssadmin delete
+vssadmin.exe delete
+shadowcopy delete
+wbadmin delete
+resize shadowstorage
+
+= It clears Windows' logs.
+wevtutil cl
+wevtutil.exe cl
+wevtutil clear-log
+clear-eventlog
+
+= It changes the firewall.
+netsh advfirewall
+netsh firewall
+new-netfirewallrule
+set-netfirewallprofile
+set-netfirewallrule
+remove-netfirewallrule
+
+= It adds or changes user accounts.
+"net user "
+"net.exe user "
+"net1 user "
+new-localuser
+net localgroup
+add-localgroupmember
+set-localuser
+
+= It fetches something from the internet.
+invoke-webrequest
+invoke-restmethod
+"iwr "
+"irm "
+downloadstring
+downloadfile
+downloaddata
+net.webclient
+start-bitstransfer
+bitsadmin
+"curl "
+curl.exe
+"wget "
+-urlcache
+msxml2.xmlhttp
+msxml2.serverxmlhttp
+winhttp.winhttprequest
+urllib.request
+requests.get
+requests.post
+fetch(
+https.get(
+http.get(
+https.request(
+xmlhttprequest
+
+= It runs a piece of text as commands, so what it does can change without the file changing.
+invoke-expression
+"iex "
+iex(
+|iex
+| iex
+eval(
+executeglobal
+new function(
+exec(compile
+invoke-command -scriptblock ([scriptblock]::create
+
+= It unpacks text that is stored in an encoded form.
+frombase64string
+atob(
+b64decode
+-encodedcommand
+" -enc "
+certutil -decode
+certutil.exe -decode
+[convert]::frombase64
+
+= It changes what starts with Windows.
+schtasks /create
+schtasks.exe /create
+register-scheduledtask
+new-scheduledtask
+currentversion\run
+currentversion/run
+sc create
+sc.exe create
+new-service
+start menu\programs\startup
+userinit
+image file execution options
+
+= It stops or switches off services.
+stop-service
+sc stop
+sc.exe stop
+net stop
+start= disabled
+-startuptype disabled
+start=disabled
+
+= It removes apps or parts of Windows.
+remove-appxpackage
+remove-appxprovisionedpackage
+remove-windowscapability
+disable-windowsoptionalfeature
+/disable-feature
+/remove-package
+uninstall-package
+winget uninstall
+msiexec /x
+msiexec.exe /x
+
+= It changes settings in the registry, Windows' settings database.
+reg add
+reg.exe add
+reg delete
+reg.exe delete
+reg import
+set-itemproperty
+new-itemproperty
+remove-itemproperty
+regwrite
+regdelete
+winreg.setvalue
+
+= It deletes files or folders.
+remove-item
+del /
+del "
+erase /
+rd /s
+rmdir /s
+fs.unlink
+fs.rm(
+fs.rmsync
+fs.rmdir
+os.remove(
+os.unlink(
+shutil.rmtree
+deletefile
+deletefolder
+ri -r
+
+= It asks PowerShell to work without showing a window.
+-windowstyle hidden
+-w hidden
+-window hidden
+-win hidden
+"-windowstyle h "
+-noni -w h

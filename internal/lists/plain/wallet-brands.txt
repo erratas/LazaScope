@@ -1,0 +1,21 @@
+# The wallets that come as browser extensions, and how an extension's name
+# claims to be one. An extension that claims a wallet's name with a number
+# that is not the maker's (see wallet-extensions) is reported as a copy.
+#
+# Each row: the wallet | how its name is recognised | the words, in small
+# letters, parted by commas. The ways are:
+#   has       the name holds one of the words anywhere
+#   word      one of the words is a whole word of the name
+#   own name  the word is a common one, so only a name that is the wallet's
+#             own counts: the word alone, or as a whole word in a name that
+#             also holds "wallet"
+
+MetaMask | has | metamask, meta mask
+Phantom | own name | phantom
+Ronin Wallet | has | ronin wallet
+Solflare | has | solflare
+Keplr | word | keplr
+Yoroi | word | yoroi
+Enkrypt | word | enkrypt
+SubWallet | has | subwallet
+Tonkeeper | has | tonkeeper

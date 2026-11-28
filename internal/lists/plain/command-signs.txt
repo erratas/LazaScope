@@ -1,0 +1,56 @@
+# The words that give away a command which hides what it does. LazaScope
+# looks for them on the command lines of Windows' scripting tools: in what
+# starts with Windows, and in what is running.
+#
+# Each group is one way of hiding, with the words under it. The words are
+# looked for in small letters. internal/rules/scrambled.go says how each
+# group is used.
+
+= unpacks hidden text
+frombase64string
+[convert]::
+-bxor
+gzipstream
+deflatestream
+[text.encoding]
+[system.text.encoding]
+certutil -decode
+certutil.exe -decode
+certutil /decode
+
+= runs text as commands
+invoke-expression
+"iex "
+iex(
+|iex
+| iex
+iex"
+iex'
+
+= fetches
+downloadstring
+downloadfile
+downloaddata
+net.webclient
+invoke-webrequest
+invoke-restmethod
+start-bitstransfer
+msxml2.xmlhttp
+winhttp.winhttprequest
+-urlcache
+/urlcache
+/transfer
+
+= fetches from an address
+"iwr "
+"irm "
+"curl "
+"wget "
+bitsadmin
+
+= script on the command line
+javascript:
+vbscript:
+
+= scriptlet library
+scrobj.dll

@@ -13,8 +13,11 @@ package scripts
 
 import (
 	"strings"
+	"sync"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"lazascope/internal/lists"
 )
 
 // The endings of files that a scripting tool runs as text.
@@ -68,25 +71,16 @@ type sign struct {
 	words []string
 }
 
-// The signs, the weightiest first.
-var signs = []sign{
-	{"It changes Microsoft Defender's settings.", []string{"set-mppreference", "add-mppreference", "disableantispyware", "disablerealtimemonitoring", `windows defender\exclusions`, "windows defender/exclusions"}},
-	{"It removes the backup copies of files that Windows keeps.", []string{"vssadmin delete", "vssadmin.exe delete", "shadowcopy delete", "wbadmin delete", "resize shadowstorage"}},
-	{"It clears Windows' logs.", []string{"wevtutil cl", "wevtutil.exe cl", "wevtutil clear-log", "clear-eventlog"}},
-	{"It changes the firewall.", []string{"netsh advfirewall", "netsh firewall", "new-netfirewallrule", "set-netfirewallprofile", "set-netfirewallrule", "remove-netfirewallrule"}},
-	{"It adds or changes user accounts.", []string{"net user ", "net.exe user ", "net1 user ", "new-localuser", "net localgroup", "add-localgroupmember", "set-localuser"}},
-	{"It fetches something from the internet.", []string{"invoke-webrequest", "invoke-restmethod", "iwr ", "irm ", "downloadstring", "downloadfile", "downloaddata", "net.webclient", "start-bitstransfer", "bitsadmin",
-		"curl ", "curl.exe", "wget ", "-urlcache", "msxml2.xmlhttp", "msxml2.serverxmlhttp", "winhttp.winhttprequest", "urllib.request", "requests.get", "requests.post", "fetch(", "https.get(", "http.get(", "https.request(", "xmlhttprequest"}},
-	{"It runs a piece of text as commands, so what it does can change without the file changing.", []string{"invoke-expression", "iex ", "iex(", "|iex", "| iex", "eval(", "executeglobal", "new function(", "exec(compile", "invoke-command -scriptblock ([scriptblock]::create"}},
-	{"It unpacks text that is stored in an encoded form.", []string{"frombase64string", "atob(", "b64decode", "-encodedcommand", " -enc ", "certutil -decode", "certutil.exe -decode", "[convert]::frombase64"}},
-	{"It changes what starts with Windows.", []string{"schtasks /create", "schtasks.exe /create", "register-scheduledtask", "new-scheduledtask", `currentversion\run`, "currentversion/run", "sc create", "sc.exe create", "new-service",
-		`start menu\programs\startup`, "userinit", "image file execution options"}},
-	{"It stops or switches off services.", []string{"stop-service", "sc stop", "sc.exe stop", "net stop", "start= disabled", "-startuptype disabled", "start=disabled"}},
-	{"It removes apps or parts of Windows.", []string{"remove-appxpackage", "remove-appxprovisionedpackage", "remove-windowscapability", "disable-windowsoptionalfeature", "/disable-feature", "/remove-package", "uninstall-package", "winget uninstall", "msiexec /x", "msiexec.exe /x"}},
-	{"It changes settings in the registry, Windows' settings database.", []string{"reg add", "reg.exe add", "reg delete", "reg.exe delete", "reg import", "set-itemproperty", "new-itemproperty", "remove-itemproperty", "regwrite", "regdelete", "winreg.setvalue"}},
-	{"It deletes files or folders.", []string{"remove-item", "del /", "del \"", "erase /", "rd /s", "rmdir /s", "fs.unlink", "fs.rm(", "fs.rmsync", "fs.rmdir", "os.remove(", "os.unlink(", "shutil.rmtree", "deletefile", "deletefolder", "ri -r"}},
-	{"It asks PowerShell to work without showing a window.", []string{"-windowstyle hidden", "-w hidden", "-window hidden", "-win hidden", "-windowstyle h ", "-noni -w h"}},
-}
+// The signs, the weightiest first, as the list script-signs has them
+// (internal/lists/plain/script-signs.txt): each group there is one sign,
+// named by what it says.
+var signs = sync.OnceValue(func() []sign {
+	var out []sign
+	for _, group := range lists.Groups("script-signs") {
+		out = append(out, sign{says: group.Name, words: group.Entries})
+	}
+	return out
+})
 
 // Read reads a script's text. most is how many of its first lines to keep.
 func Read(text string, most int) Reading {
@@ -94,7 +88,7 @@ func Read(text string, most int) Reading {
 	// What breaks words up to hide them is taken out before looking.
 	plain := strings.NewReplacer("^", "", "`", "", "\r", "", "\t", " ").Replace(strings.ToLower(text))
 	plain = strings.Join(strings.Fields(plain), " ")
-	for _, sign := range signs {
+	for _, sign := range signs() {
 		for _, word := range sign.words {
 			if strings.Contains(plain, word) {
 				r.Signs = append(r.Signs, sign.says)

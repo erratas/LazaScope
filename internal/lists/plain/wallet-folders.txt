@@ -1,0 +1,25 @@
+# Where wallet programs keep their files, under one of the account's
+# folders. The places are the programs' defaults, the same that published
+# studies of password-stealing malware list as its targets. LazaScope only
+# asks whether each folder is there. It never opens what is in it.
+#
+# Each row: the wallet | under which folder (appdata, localappdata or
+# documents) | the path | "keys" when the files can hold the keys to
+# coins, otherwise "no keys".
+
+Bitcoin Core | appdata | Bitcoin\wallets | keys
+Bitcoin Core | appdata | Bitcoin\wallet.dat | keys
+Electrum | appdata | Electrum\wallets | keys
+Exodus | appdata | Exodus\exodus.wallet | keys
+Atomic Wallet | appdata | atomic\Local Storage\leveldb | keys
+Wasabi Wallet | appdata | WalletWasabi\Client\Wallets | keys
+Sparrow | appdata | Sparrow\wallets | keys
+Coinomi | localappdata | Coinomi\Coinomi\wallets | keys
+Guarda | appdata | Guarda | keys
+Litecoin Core | appdata | Litecoin\wallets | keys
+Armory | appdata | Armory | keys
+Jaxx Liberty | appdata | com.liberty.jaxx | keys
+Monero | documents | Monero\wallets | keys
+Ethereum keystore | appdata | Ethereum\keystore | keys
+Ledger Live | appdata | Ledger Live | no keys
+Trezor Suite | appdata | @trezor\suite-desktop | no keys

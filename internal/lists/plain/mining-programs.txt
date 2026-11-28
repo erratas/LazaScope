@@ -1,0 +1,23 @@
+# The file names of programs that mine cryptocurrency.
+# A running program with one of these names is reported as a miner.
+
+bminer.exe
+ccminer.exe
+cpuminer.exe
+ethdcrminer64.exe
+ethminer.exe
+excavator.exe
+gminer.exe
+lolminer.exe
+nanominer.exe
+nbminer.exe
+nicehashminer.exe
+nicehashquickminer.exe
+phoenixminer.exe
+srbminer-multi.exe
+t-rex.exe
+teamredminer.exe
+trex.exe
+xmr-stak-rx.exe
+xmr-stak.exe
+xmrig.exe

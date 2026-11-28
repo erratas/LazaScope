@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"lazascope/internal/lists"
 	"lazascope/internal/model"
 	"lazascope/internal/sigcheck"
 	"lazascope/internal/wallets"
@@ -56,8 +57,26 @@ const (
 	scheduler  = "Task Scheduler"
 
 	startupFolder = profile + `\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup`
-	hidden        = `powershell.exe -NoP -W Hidden -Enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAIABOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ACkALgBEAG8AdwBuAGwAbwBhAGQA`
 )
+
+// made returns one of the made-up pieces that look, on their own, like the
+// real thing: the scheduled task's scrambled command, and the names that
+// antivirus programs give to what they stop. They are kept in the list demo
+// (internal/lists/plain/demo.txt), which says what each is.
+func made(name string) string {
+	piece, ok := lists.Named("demo")[name]
+	if !ok {
+		panic("lazascope: the list demo has no piece named " + name)
+	}
+	return piece
+}
+
+// engine returns what a made-up engine on VirusTotal says, from a piece
+// written as the engine, an upright bar, and the name it gives.
+func engine(name string) model.EngineName {
+	who, says, _ := strings.Cut(made(name), "|")
+	return model.EngineName{Engine: strings.TrimSpace(who), Name: strings.TrimSpace(says)}
+}
 
 // service is a Windows service that runs inside the shared host program.
 func service(name, title, library, account, about string) model.Startup {
@@ -94,6 +113,7 @@ func Phrases() *model.PhraseSearch {
 // PC returns the made-up PC, as if looked at just now.
 func PC() *model.Snapshot {
 	now := time.Now()
+	hidden := made("hidden task")
 	s := &model.Snapshot{
 		Taken: now, Took: 1900 * time.Millisecond, Computer: "STUDY-PC", User: "sam", Windows: "Windows 11 Home 24H2",
 		Folders: model.Folders{Windows: windowsFolder, System: `C:\Windows\System32`, ProgramFiles: `C:\Program Files`, ProgramFilesX86: `C:\Program Files (x86)`,
@@ -274,14 +294,14 @@ func PC() *model.Snapshot {
 			Description: "Finds you the best deals while you browse.",
 			Extension: &model.Extension{Browser: "Microsoft Edge", Profile: "Default", ID: "kjdnpgcaeoblhikmnpiklmnopqrstuvw", Name: "Shopping Helper Pro", Version: "3.4.1", Enabled: true,
 				Source: model.FromOutside, EverySite: true, May: []string{"read the cookies that keep you signed in", "see the addresses of the pages you have open"},
-				Folder: profile + "\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Extensions\\kjdnpgcaeoblhikmnpiklmnopqrstuvw\\3.4.1_0"}})
+				Folder: profile + `\` + made("extension folder")}})
 	s.Engine = "Microsoft Defender Antivirus"
 	for i := range s.Startup {
 		switch e := &s.Startup[i]; {
 		case e.Name == "Open study apps.cmd":
 			e.Target.Opinion, e.Program.Opinion = model.Opinion{Asked: true}, model.Opinion{Asked: true}
 		case e.Command == hidden:
-			e.Said = model.Opinion{Asked: true, Harmful: true, Name: "TrojanDownloader:PowerShell/Example.A!amsi"}
+			e.Said = model.Opinion{Asked: true, Harmful: true, Name: made("hidden task verdict")}
 		}
 	}
 	// What VirusTotal said, as if a key had been set up and the programs
@@ -295,11 +315,10 @@ func PC() *model.Snapshot {
 		s.VirusTotal[print] = r
 	}
 	lookedUp(impostor, model.Reputation{Known: true, Malicious: 23, Suspicious: 2, Undetected: 46, Harmless: 1, Analysed: now.AddDate(0, 0, -4),
-		Label: "trojan.fakesvc/example", Votes: -14, Kind: "Win32 EXE", KnownAs: "svchost.exe",
-		Names: []model.EngineName{{Engine: "Contoso Defend", Name: "Trojan:Win32/FakeSvc.A"}, {Engine: "Fabrikam Shield", Name: "Win32.Trojan.FakeSvc"},
-			{Engine: "Litware Antivirus", Name: "Trojan.Agent.Example"}, {Engine: "Northwind AV", Name: "Gen:Variant.FakeSvc.1"}, {Engine: "Tailspin Secure", Name: "Suspicious.Svc"}}})
+		Label: made("impostor label"), Votes: -14, Kind: "Win32 EXE", KnownAs: "svchost.exe",
+		Names: []model.EngineName{engine("impostor engine 1"), engine("impostor engine 2"), engine("impostor engine 3"), engine("impostor engine 4"), engine("impostor engine 5")}})
 	lookedUp(sorter, model.Reputation{Known: true, Suspicious: 1, Undetected: 69, Harmless: 1, Analysed: now.AddDate(0, 0, -20), Kind: "Win32 EXE", KnownAs: "PhotoSorter.exe",
-		Names: []model.EngineName{{Engine: "Tailspin Secure", Name: "Heuristic.Unsigned.Generic"}}})
+		Names: []model.EngineName{engine("sorter engine 1")}})
 	lookedUp(anydesk, model.Reputation{Known: true, Undetected: 71, Harmless: 1, Analysed: now.AddDate(0, 0, -1), Kind: "Win32 EXE", KnownAs: "AnyDesk.exe"})
 	lookedUp(setup, model.Reputation{})
 	lookedUp(notes, model.Reputation{Known: true, Undetected: 70, Harmless: 2, Analysed: now.AddDate(0, 0, -9), Kind: "Win32 EXE", KnownAs: "notes.exe"})
@@ -309,14 +328,14 @@ func PC() *model.Snapshot {
 	// Clipboard history is on, and OneDrive copies the Documents folder.
 	s.Startup = append(s.Startup,
 		model.Startup{Kind: model.BrowserExtension, Name: "MetaMask", Where: "Google Chrome, profile Default", Enabled: true, Trigger: "Whenever Google Chrome is open",
-			Extension: &model.Extension{Browser: "Google Chrome", Profile: "Default", ID: "nkbihfbeogaeaoehlefnkodbefgpgknn", Name: "MetaMask", Version: "13.4.0", Enabled: true, Source: model.FromStore, EverySite: true}},
+			Extension: &model.Extension{Browser: "Google Chrome", Profile: "Default", ID: wallets.Number("MetaMask", "Google Chrome"), Name: "MetaMask", Version: "13.4.0", Enabled: true, Source: model.FromStore, EverySite: true}},
 		model.Startup{Kind: model.BrowserExtension, Name: "MetaMask Wallet Pro", Where: "Microsoft Edge, profile Default", Enabled: true, Trigger: "Whenever Microsoft Edge is open",
 			Description: "The secure way to keep your crypto. Restore your wallet in seconds.",
 			Extension: &model.Extension{Browser: "Microsoft Edge", Profile: "Default", ID: "hkmhgjgkcdaobfmhlcpjdhmpaggpljnb", Name: "MetaMask Wallet Pro", Version: "1.0.3", Enabled: true,
 				Source: model.FromStore, EverySite: true, May: []string{"read and change what you copy and paste"}}})
 	s.Clouds = []model.CloudFolder{{Service: "OneDrive", Path: profile + `\OneDrive`}}
 	s.Clipboard = model.ClipboardSettings{Read: true, History: model.Yes, Cloud: model.No}
-	s.Wallets = wallets.Inventory(s, []model.Wallet{{Name: "Electrum", Kind: "Wallet files", Where: profile + `\AppData\Roaming\Electrum\wallets`, Keys: true}})
+	s.Wallets = wallets.Inventory(s, []model.Wallet{{Name: "Electrum", Kind: "Wallet files", Where: profile + `\` + made("wallet files"), Keys: true}})
 
 	// The protections: PUA blocking, Controlled folder access, network
 	// protection, memory integrity and LSA protection are off; no backup.
@@ -347,7 +366,7 @@ func PC() *model.Snapshot {
 	s.Guard.NameServers, s.Guard.NameServersRead = []model.NameServer{{Address: "192.168.1.1", Connection: "Wi-Fi"}}, true
 	s.Guard.Proxy = model.Proxy{Read: true}
 	s.Guard.HistoryRead, s.Guard.HistoryDays = true, 90
-	s.Guard.Detections = []model.Detection{{When: now.AddDate(0, 0, -12).Add(-3 * time.Hour), Threat: "Trojan:Win32/Wacatac.B!ml", Severity: "Severe", Category: "Trojan",
+	s.Guard.Detections = []model.Detection{{When: now.AddDate(0, 0, -12).Add(-3 * time.Hour), Threat: made("stopped download"), Severity: "Severe", Category: "Trojan",
 		Path: profile + `\Downloads\FreeVideoConverter_setup.exe`, Action: "Quarantine", Process: windowsFolder + `\explorer.exe`}}
 	s.Guard.LoggedExclusions = []model.LoggedExclusion{{When: now.AddDate(0, 0, -12).Add(-2 * time.Hour), Exclusion: model.Exclusion{Kind: "Folder or file", Value: profile + `\AppData\Roaming`}}}
 	memory := func(daysAgo int) model.Fault {

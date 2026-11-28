@@ -1,0 +1,73 @@
+# The pieces of a command line that the live watch looks for when a program
+# starts. internal/detect/detect.go says how each detection puts them
+# together, and docs/DETECTIONS.md says what each detection is for.
+#
+# Each line is a name, a colon, and the piece. The names are the ones the
+# code uses, in the same order: a test holds the two together. A command
+# line is turned into small letters before it is looked at, so the pieces
+# are in small letters too. A piece in double quotes begins or ends with a
+# space.
+
+# A tool of Windows' own was used to download something
+urlcache: urlcache
+verifyctl: verifyctl
+transferSwitch: /transfer
+addFileSwitch: /addfile
+
+# certutil was used to decode a file
+decodeDash: -decode
+decodeSlash: /decode
+
+# mshta, regsvr32 or rundll32 was told to run a script
+javascriptScheme: javascript:
+vbscriptScheme: vbscript:
+scriptletLibrary: scrobj.dll
+fromSwitch: /i:
+runHTMLApplication: runhtmlapplication
+
+# A command deleted Windows' backup copies or recovery
+deleteWord: delete
+shadows: shadows
+resizeShadowStorage: resize shadowstorage
+shadowCopy: shadowcopy
+catalog: catalog
+systemStateBackup: systemstatebackup
+backup: backup
+recoveryEnabled: recoveryenabled
+no: no
+ignoreAllFailures: ignoreallfailures
+shadowCopyClass: win32_shadowcopy
+removeDash: remove-
+
+# A command made an account, or made one an administrator
+addSwitch: /add
+userWord: " user "
+localGroupWord: " localgroup "
+
+# A command set up a scheduled task
+createSwitch: /create
+
+# A command added a program to the registry's Run list
+addWord: " add "
+newItemProperty: new-itemproperty
+runKey: \currentversion\run
+
+# A command switched off part of Defender, or told it to skip a place
+addPreference: add-mppreference
+exclusion: exclusion
+setPreference: set-mppreference
+disableDash: -disable
+defenderService: windefend
+stop: stop
+disabled: disabled
+
+# A command copied the memory of the part of Windows that holds passwords
+lsass: lsass
+procdump: procdump
+minidump: minidump
+comsvcs: comsvcs
+
+# wmic was used to start a program
+process: process
+call: call
+create: create

@@ -3,7 +3,9 @@ package wallets
 import (
 	"net/netip"
 	"strings"
+	"sync"
 
+	"lazascope/internal/lists"
 	"lazascope/internal/model"
 	"lazascope/internal/winpath"
 )
@@ -17,20 +19,15 @@ type service struct {
 	typos    bool     // also catch names one letter away, for a word that is no ordinary word
 }
 
-var sites = []service{
-	{"MetaMask", "metamask", []string{"metamask.io", "metamask.com"}, true},
-	{"Coinbase", "coinbase", []string{"coinbase.com", "cb-w.com", "coinbase.us"}, true},
-	{"Binance", "binance", []string{"binance.com", "binance.us", "binance.org", "binance.info", "binance.cloud", "bnbchain.org"}, false},
-	{"Etherscan", "etherscan", []string{"etherscan.io", "etherscan.com"}, true},
-	{"Uniswap", "uniswap", []string{"uniswap.org"}, true},
-	{"OpenSea", "opensea", []string{"opensea.io"}, false},
-	{"Trezor", "trezor", []string{"trezor.io"}, false},
-	{"Trust Wallet", "trustwallet", []string{"trustwallet.com"}, false},
-	{"Phantom", "phantomwallet", []string{"phantom.app", "phantom.com"}, false},
-	{"Exodus", "exoduswallet", []string{"exodus.com", "exodus.io"}, false},
-	{"Ledger", "ledgerlive", []string{"ledger.com"}, false},
-	{"Blockchain.com", "blockchaincom", []string{"blockchain.com"}, false},
-}
+// sites are the services, as the list crypto-sites has them
+// (internal/lists/plain/crypto-sites.txt).
+var sites = sync.OnceValue(func() []service {
+	var out []service
+	for _, row := range lists.Rows("crypto-sites", 4) {
+		out = append(out, service{name: row[0], label: row[1], official: lists.Items(row[2]), typos: row[3] == "typos"})
+	}
+	return out
+})
 
 // The endings of names that take two parts, such as example.co.uk, so that
 // the part a site picked is found. Only common ones are needed: a name that
@@ -61,7 +58,7 @@ func registered(host string) (domain, word string) {
 // the service's own domains or below one.
 func Official(host string) (string, bool) {
 	domain, _ := registered(host)
-	for _, s := range sites {
+	for _, s := range sites() {
 		for _, own := range s.official {
 			if domain == own {
 				return s.name, true
@@ -84,7 +81,7 @@ func LookAlike(host string) (string, bool) {
 		return "", false
 	}
 	plain := strings.NewReplacer("-", "", "_", "").Replace(word)
-	for _, s := range sites {
+	for _, s := range sites() {
 		if strings.Contains(plain, s.label) {
 			return s.name, true
 		}
@@ -145,28 +142,31 @@ func Redirected(entry model.HostsEntry) (service, host string, ok bool) {
 	return "", "", false
 }
 
-// miners are the programs that mine cryptocurrency, by the name of their file.
-var miners = map[string]bool{
-	"xmrig.exe": true, "xmr-stak.exe": true, "xmr-stak-rx.exe": true, "nbminer.exe": true, "t-rex.exe": true, "lolminer.exe": true,
-	"phoenixminer.exe": true, "ethminer.exe": true, "nanominer.exe": true, "teamredminer.exe": true, "srbminer-multi.exe": true,
-	"gminer.exe": true, "bminer.exe": true, "ethdcrminer64.exe": true, "nicehashminer.exe": true, "nicehashquickminer.exe": true,
-	"cpuminer.exe": true, "ccminer.exe": true, "excavator.exe": true, "trex.exe": true,
-}
+// miners are the programs that mine cryptocurrency, by the name of their
+// file, as the list mining-programs has them.
+var miners = sync.OnceValue(func() map[string]bool { return lists.Set("mining-programs") })
 
 // Miner reports whether a running program is mining cryptocurrency, by its
 // file's name or by the instructions on its command line, and says how.
 func Miner(p model.Process) (string, bool) {
-	if miners[strings.ToLower(winpath.Base(p.File.Path))] || miners[strings.ToLower(p.Name)] {
+	if names := miners(); names[strings.ToLower(winpath.Base(p.File.Path))] || names[strings.ToLower(p.Name)] {
 		return "its file has the name of a mining program", true
 	}
 	command := strings.ToLower(p.Command)
-	for _, sign := range []string{"stratum+tcp://", "stratum+ssl://", "stratum+tls://", "stratum2+tcp://"} {
+	// How a mining pool's address begins: the list mining-pools.
+	for _, sign := range lists.Lines("mining-pools") {
 		if strings.Contains(command, sign) {
 			return "it was told to join a mining pool (" + sign + ")", true
 		}
 	}
-	if strings.Contains(command, "--donate-level") || strings.Contains(command, "--cpu-max-threads-hint") {
-		return "its command line carries the settings of the miner XMRig", true
+	// Settings that only one miner takes: the list mining-settings, which
+	// names the miner each belongs to.
+	for _, miner := range lists.Groups("mining-settings") {
+		for _, setting := range miner.Entries {
+			if strings.Contains(command, setting) {
+				return "its command line carries the settings of the miner " + miner.Name, true
+			}
+		}
 	}
 	return "", false
 }

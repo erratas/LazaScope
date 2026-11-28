@@ -37,6 +37,7 @@ Usage:
   lazascope-cli devices [--demo]            List which programs used the camera and the microphone, and when
   lazascope-cli live [seconds]              Watch programs start, live, and check each against the detections (60 seconds unless told)
   lazascope-cli detections [--markdown]     List every detection the live watch uses (--markdown: as the table in docs/DETECTIONS.md)
+  lazascope-cli lists [name]...             List the lists of names and words LazaScope works from, or print the ones named
   lazascope-cli swap-test                   Copy made-up wallet addresses for a few seconds and watch whether a program swaps them
   lazascope-cli phrases [folder]...         Look for recovery phrases written in files (in Desktop, Documents and Downloads
                                             unless told), and say where they are without ever showing the words
@@ -65,7 +66,7 @@ var commands = map[string]struct {
 	"find":    {options: []string{"--details", "--demo"}, files: true},
 	"wallets": {options: []string{"--demo"}}, "swap-test": {}, "timeline": {options: []string{"--demo"}, files: true},
 	"protections": {options: []string{"--demo"}}, "devices": {options: []string{"--demo"}},
-	"live": {files: true}, "detections": {options: []string{"--markdown"}}, "phrases": {files: true},
+	"live": {files: true}, "detections": {options: []string{"--markdown"}}, "phrases": {files: true}, "lists": {files: true},
 }
 
 func main() {
@@ -149,6 +150,8 @@ func main() {
 		err = liveWatch(strings.Join(args, " "))
 	case "detections":
 		detectionList(flags["--markdown"])
+	case "lists":
+		err = knownLists(args)
 	case "protections":
 		err = printPage(func(b *view.Book) *view.Page { return &b.Defences }, flags["--demo"])
 	case "devices":

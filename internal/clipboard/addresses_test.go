@@ -25,7 +25,7 @@ var shapes = map[string]*regexp.Regexp{
 }
 
 func TestAddressesLookRight(t *testing.T) {
-	for _, a := range Addresses {
+	for _, a := range Addresses() {
 		if !shapes[a.Kind].MatchString(a.Text) {
 			t.Errorf("%s: %q does not have the shape a clipper looks for", a.Kind, a.Text)
 		}
@@ -64,8 +64,8 @@ func TestBitcoinChecksumFails(t *testing.T) {
 	if !valid("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa") {
 		t.Fatal("the Base58Check checker refuses a real address")
 	}
-	if valid(Addresses[0].Text) {
-		t.Errorf("%q passes its checksum, so a wallet would accept it", Addresses[0].Text)
+	if valid(Addresses()[0].Text) {
+		t.Errorf("%q passes its checksum, so a wallet would accept it", Addresses()[0].Text)
 	}
 }
 
@@ -111,8 +111,8 @@ func TestBech32ChecksumFails(t *testing.T) {
 	if !valid("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4") {
 		t.Fatal("the bech32 checker refuses BIP 173's own example")
 	}
-	if valid(Addresses[1].Text) {
-		t.Errorf("%q passes its checksum, so a wallet would accept it", Addresses[1].Text)
+	if valid(Addresses()[1].Text) {
+		t.Errorf("%q passes its checksum, so a wallet would accept it", Addresses()[1].Text)
 	}
 }
 
@@ -143,8 +143,8 @@ func TestEthereumChecksumFails(t *testing.T) {
 			t.Fatalf("the EIP-55 checker refuses the example %s", example)
 		}
 	}
-	if valid(Addresses[2].Text) {
-		t.Errorf("%q passes its checksum, so a wallet would accept it", Addresses[2].Text)
+	if valid(Addresses()[2].Text) {
+		t.Errorf("%q passes its checksum, so a wallet would accept it", Addresses()[2].Text)
 	}
 }
 

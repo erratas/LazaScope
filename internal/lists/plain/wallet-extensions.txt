@@ -1,0 +1,27 @@
+# The numbers of the real wallet extensions, as their makers publish them.
+# An extension that takes a wallet's name with a number that is not here
+# is reported as a copy.
+#
+# The numbers were read on 24 November 2026 from the makers' own download
+# pages (metamask.com, docs.metamask.com, phantom.com), from Microsoft's
+# Edge Add-ons store, and from Mozilla's add-on catalogue, where each was
+# published by the wallet's maker.
+#
+# Each row: the wallet | the kind of browser (chromium covers Chrome, Edge,
+# Brave and Vivaldi) | the number.
+
+MetaMask | chromium | nkbihfbeogaeaoehlefnkodbefgpgknn
+MetaMask | chromium | ljfoeinjpaedjfecbmggjgodbgkmjkjk
+MetaMask | chromium | ejbalbakoplchlghecdalmeeeajnimhm
+MetaMask | firefox | webextension@metamask.io
+MetaMask | firefox | webextension-flask@metamask.io
+MetaMask | firefox | legacyweb3@metamask.io
+Phantom | chromium | bfnaelmomeimhlpmgjnjophhpkkoljpa
+Phantom | firefox | {7c42eea1-b3e4-4be4-a56f-82a5852b12dc}
+Ronin Wallet | firefox | ronin-wallet@axieinfinity.com
+Solflare | firefox | {6d72262a-b243-4dc6-8f4f-be96c74e0a86}
+Keplr | firefox | keplr-extension@keplr.app
+Yoroi | firefox | {530f7c6c-6077-4703-8f71-cb368c663e35}
+Enkrypt | firefox | {21a9e8ea-7aa4-4aae-923c-ec8211f2779c}
+SubWallet | firefox | {8a3a53f5-7490-46d7-b91d-f8549bb8df05}
+Tonkeeper | firefox | wallet@tonkeeper.com

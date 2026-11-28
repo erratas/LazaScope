@@ -13,5 +13,8 @@ VERSION text eol=lf
 *.png binary
 *.exe binary
 *.zip binary
-# The recovery word list is kept byte for byte as published: its fingerprint is checked.
-internal/phrase/english.txt -text
+*.bin binary
+*.pack binary
+# The lists are kept byte for byte as written: what the programs carry is checked
+# against them, and the fingerprint of the recovery words against the published list.
+internal/lists/plain/*.txt -text
