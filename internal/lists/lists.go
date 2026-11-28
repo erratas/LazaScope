@@ -30,11 +30,16 @@
 // A list is read line by line. A line that starts with # is a note for the
 // reader, and an empty line means nothing. Every other line is one entry,
 // with the spaces at its ends taken off. An entry that has to begin or end
-// with a space is written in double quotes, the way Go writes text:
-// "iex " ends with a space. In a list of rows, the parts of a row stand
-// between upright bars: Exodus | appdata | Exodus\exodus.wallet. In a list
-// with groups, a line that starts with "= " names a group, and the entries
-// up to the next such line are its own.
+// with a space is written between double quotes, which are taken off:
+// "iex " ends with a space. Nothing between the quotes has a meaning of
+// its own, so a backslash there is a backslash.
+//
+// In a list of rows, the parts of a row stand between upright bars:
+// Exodus | appdata | Exodus\exodus.wallet. In a list with groups, a line
+// that starts with "= " names a group, and the entries up to the next such
+// line are its own. In a list of named values, each line is a name, a
+// colon and the value. A part of a row, an entry of a group and a named
+// value can be written between double quotes too.
 package lists
 
 import (
@@ -84,9 +89,42 @@ func Names() []string {
 }
 
 var (
-	read  sync.Mutex
-	lines = map[string][]string{}
+	read    sync.Mutex
+	written = map[string][]string{} // each list's lines as written, without its notes and empty lines
+	lines   = map[string][]string{} // each list's entries
 )
+
+// writtenLines returns the lines of a list as they are written, with the
+// spaces at their ends taken off, and without the notes and the empty
+// lines. The caller holds the lock.
+func writtenLines(name string) []string {
+	if have, ok := written[name]; ok {
+		return have
+	}
+	out := meaningful(Text(name))
+	written[name] = out
+	return out
+}
+
+// asWritten returns the lines of a list as they are written. The same
+// slice is handed to every caller, so it is for reading only.
+func asWritten(name string) []string {
+	read.Lock()
+	defer read.Unlock()
+	return writtenLines(name)
+}
+
+// meaningful returns the lines of a text that are not notes and not empty,
+// with the spaces at their ends taken off.
+func meaningful(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			out = append(out, line)
+		}
+	}
+	return out
+}
 
 // Lines returns the entries of a list. The same slice is handed to every
 // caller, so it is for reading only.
@@ -96,7 +134,10 @@ func Lines(name string) []string {
 	if have, ok := lines[name]; ok {
 		return have
 	}
-	entries := Entries(Text(name))
+	var entries []string
+	for _, line := range writtenLines(name) {
+		entries = append(entries, Unquote(line))
+	}
 	lines[name] = entries
 	return entries
 }
@@ -105,34 +146,34 @@ func Lines(name string) []string {
 // notes and the empty ones.
 func Entries(text string) []string {
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		out = append(out, unquote(line))
+	for _, line := range meaningful(text) {
+		out = append(out, Unquote(line))
 	}
 	return out
 }
 
-// unquote reads an entry written in double quotes, and leaves any other as
-// it is.
-func unquote(entry string) string {
-	if len(entry) >= 2 && entry[0] == '"' && entry[len(entry)-1] == '"' {
-		if text, err := strconv.Unquote(entry); err == nil {
-			return text
-		}
+// Unquote takes the double quotes off an entry that is written between
+// them, and leaves any other as it is. What stands between the quotes is
+// taken as it is written: no letter there has a meaning of its own.
+func Unquote(entry string) string {
+	if quoted(entry) {
+		return entry[1 : len(entry)-1]
 	}
 	return entry
 }
 
-// Quote writes an entry so that Entries reads it back the same: in double
-// quotes when it begins or ends with a space, or would be read as a note,
-// a group's name or a quoted entry.
+// quoted reports whether an entry is written between double quotes.
+func quoted(entry string) bool {
+	return len(entry) >= 2 && entry[0] == '"' && entry[len(entry)-1] == '"'
+}
+
+// Quote writes an entry so that it is read back the same: between double
+// quotes when it begins or ends with a space, or would otherwise be read
+// as a note, as a group's name or as an entry between quotes. An entry
+// cannot hold a line break.
 func Quote(entry string) string {
-	if entry == "" || entry != strings.TrimSpace(entry) || strings.HasPrefix(entry, "#") || strings.HasPrefix(entry, "=") ||
-		strings.HasPrefix(entry, `"`) || strings.ContainsAny(entry, "\r\n") {
-		return strconv.Quote(entry)
+	if entry == "" || entry != strings.TrimSpace(entry) || strings.HasPrefix(entry, "#") || strings.HasPrefix(entry, "=") || quoted(entry) {
+		return `"` + entry + `"`
 	}
 	return entry
 }
@@ -149,16 +190,17 @@ func Set(name string) map[string]bool {
 // Rows returns the entries of a list of rows, each cut into its parts at
 // the upright bars, with the spaces around each part taken off. Every row
 // has to have that many parts: a list written wrongly stops the program,
-// and the tests, with words that say which row.
+// and the tests, with words that say which row. A part cannot hold an
+// upright bar.
 func Rows(name string, parts int) [][]string {
 	var out [][]string
-	for _, entry := range Lines(name) {
-		row := strings.Split(entry, "|")
+	for _, line := range asWritten(name) {
+		row := strings.Split(line, "|")
 		if len(row) != parts {
-			panic("lazascope: a row of the list " + name + " should have " + strconv.Itoa(parts) + " parts: " + entry)
+			panic("lazascope: a row of the list " + name + " should have " + strconv.Itoa(parts) + " parts: " + line)
 		}
 		for i, part := range row {
-			row[i] = unquote(strings.TrimSpace(part))
+			row[i] = Unquote(strings.TrimSpace(part))
 		}
 		out = append(out, row)
 	}
@@ -183,18 +225,19 @@ type Group struct {
 }
 
 // Groups returns the groups of a list, in the order they are written. An
-// entry before the first group's name belongs to a group with no name.
+// entry before the first group's name belongs to a group with no name. An
+// entry that itself begins with "= " is written between double quotes.
 func Groups(name string) []Group {
 	var out []Group
-	for _, entry := range Lines(name) {
-		if rest, ok := strings.CutPrefix(entry, "= "); ok {
+	for _, line := range asWritten(name) {
+		if rest, ok := strings.CutPrefix(line, "= "); ok {
 			out = append(out, Group{Name: strings.TrimSpace(rest)})
 			continue
 		}
 		if len(out) == 0 {
 			out = append(out, Group{})
 		}
-		out[len(out)-1].Entries = append(out[len(out)-1].Entries, entry)
+		out[len(out)-1].Entries = append(out[len(out)-1].Entries, Unquote(line))
 	}
 	return out
 }
@@ -203,16 +246,16 @@ func Groups(name string) []Group {
 type Pair struct{ Name, Value string }
 
 // Pairs returns the entries of a list of named values, in the order they
-// are written. A value that begins or ends with a space is written in
-// double quotes, as an entry is.
+// are written. A value that begins or ends with a space is written between
+// double quotes.
 func Pairs(name string) []Pair {
 	var out []Pair
-	for _, entry := range Lines(name) {
-		key, value, ok := strings.Cut(entry, ":")
-		if !ok {
-			panic("lazascope: the list " + name + " has an entry with no name: " + entry)
+	for _, line := range asWritten(name) {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.HasPrefix(line, `"`) {
+			panic("lazascope: the list " + name + " has an entry with no name: " + line)
 		}
-		out = append(out, Pair{strings.TrimSpace(key), unquote(strings.TrimSpace(value))})
+		out = append(out, Pair{strings.TrimSpace(key), Unquote(strings.TrimSpace(value))})
 	}
 	return out
 }
@@ -229,7 +272,8 @@ func Named(name string) map[string]string {
 // mark begins every packed file, so that one can be told from anything else.
 const mark = "LZL1"
 
-// most is the largest list, and the longest name, that Unpack accepts.
+// most is the most that a packed file may unpack to: all its lists and
+// their names together.
 const most = 16 << 20
 
 // Pack presses lists together into the form the programs carry: the mark,

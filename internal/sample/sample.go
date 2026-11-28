@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"sync"
 	"time"
 
 	"lazascope/internal/lists"
@@ -64,12 +65,15 @@ const (
 // antivirus programs give to what they stop. They are kept in the list demo
 // (internal/lists/plain/demo.txt), which says what each is.
 func made(name string) string {
-	piece, ok := lists.Named("demo")[name]
+	piece, ok := pieces()[name]
 	if !ok {
 		panic("lazascope: the list demo has no piece named " + name)
 	}
 	return piece
 }
+
+// pieces holds the list demo, by the name of each piece.
+var pieces = sync.OnceValue(func() map[string]string { return lists.Named("demo") })
 
 // engine returns what a made-up engine on VirusTotal says, from a piece
 // written as the engine, an upright bar, and the name it gives.

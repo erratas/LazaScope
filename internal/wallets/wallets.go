@@ -249,20 +249,20 @@ func Inventory(s *model.Snapshot, found []model.Wallet) []model.Wallet {
 	}
 	seen := map[string]bool{}
 	for _, p := range s.Processes {
-		found, ok := programFor(p.File.Path)
+		its, ok := programFor(p.File.Path)
 		if !ok || seen[strings.ToLower(p.File.Path)] {
 			continue
 		}
 		seen[strings.ToLower(p.File.Path)] = true
-		out = append(out, model.Wallet{Name: found.wallet, Kind: "Program", Where: p.File.Path, Keys: found.keys, Ref: "process:" + strconv.Itoa(int(p.PID))})
+		out = append(out, model.Wallet{Name: its.wallet, Kind: "Program", Where: p.File.Path, Keys: its.keys, Ref: "process:" + strconv.Itoa(int(p.PID))})
 	}
 	for _, e := range s.Startup {
-		found, ok := programFor(e.Works().Path)
+		its, ok := programFor(e.Works().Path)
 		if !ok || seen[strings.ToLower(e.Works().Path)] || !e.Enabled {
 			continue
 		}
 		seen[strings.ToLower(e.Works().Path)] = true
-		out = append(out, model.Wallet{Name: found.wallet, Kind: "Program", Where: e.Works().Path, Keys: found.keys})
+		out = append(out, model.Wallet{Name: its.wallet, Kind: "Program", Where: e.Works().Path, Keys: its.keys})
 	}
 	for _, w := range found {
 		w.Synced = Synced(w.Where, s.Clouds)

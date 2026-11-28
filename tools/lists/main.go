@@ -15,7 +15,8 @@
 //	    disk: Microsoft Defender removes a readable file of them.
 //
 //	go run ./tools/lists scan <program>...
-//	    fails if an entry of a list can be read in a built program
+//	    fails if a piece of a list, of seven letters or more, can be read
+//	    in a built program and is not named in tools/lists/allowed.txt
 //
 // Run it from the top of the repository.
 package main
@@ -167,17 +168,26 @@ func packOne(args []string) error {
 	return nil
 }
 
-// shortest is the shortest piece of a list that scan looks for. Anything
-// shorter turns up in a program by chance.
+// shortest is the shortest piece of a list that scan looks for. A shorter
+// one, such as a word of five letters, turns up in a program by chance, so
+// scan cannot speak for it either way.
 const shortest = 7
 
 // wordsOnly names the lists whose entries are ordinary words: only a run
-// of their lines, as written, says that the list is in a program.
+// of their lines says that the list is in a program.
 var wordsOnly = map[string]bool{"recovery-words": true}
 
+// ownNames names the lists whose groups are named in LazaScope's own
+// words: a sentence that the program shows, or a name that its code asks
+// for. In every other list a group's name is part of what the list holds,
+// such as the name of a remote-control program.
+var ownNames = map[string]bool{"script-signs": true, "command-signs": true}
+
 // pieces returns what of a list's text must not be readable in a program:
-// each entry, each part of a row, each named value, and each run of three
-// lines as written.
+// each entry, each part of a row, each name written between commas, each
+// named value, each group's name that is not LazaScope's own words, and
+// each run of three lines, joined as a file or a program would hold them.
+// Pieces shorter than shortest are left out.
 func pieces(name, text string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -190,30 +200,38 @@ func pieces(name, text string) []string {
 	}
 	var written []string
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if strings.TrimSpace(line) != "" && !strings.HasPrefix(strings.TrimSpace(line), "#") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
 			written = append(written, line)
 		}
 	}
 	for i := 0; i+3 <= len(written); i++ {
-		add(strings.Join(written[i:i+3], "\n"))
+		for _, between := range []string{"\n", "\r\n", " "} {
+			add(strings.Join(written[i:i+3], between))
+		}
 	}
 	if wordsOnly[name] {
 		return out
 	}
-	for _, entry := range lists.Entries(text) {
-		if strings.HasPrefix(entry, "= ") {
-			continue // a group's name is a sentence of LazaScope's own
+	for _, line := range written {
+		if group, ok := strings.CutPrefix(line, "= "); ok {
+			if !ownNames[name] {
+				add(group)
+			}
+			continue
 		}
-		whole := []string{entry}
-		if _, value, ok := strings.Cut(entry, ": "); ok {
-			whole = append(whole, value)
+		// The whole line, and what follows its first colon: lists.Pairs cuts
+		// a named value there.
+		whole := []string{line}
+		if _, value, ok := strings.Cut(line, ":"); ok && !strings.HasPrefix(line, `"`) {
+			whole = append(whole, strings.TrimSpace(value))
 		}
-		for _, text := range whole {
-			for _, part := range strings.Split(text, "|") {
+		for _, one := range whole {
+			add(lists.Unquote(one))
+			for _, part := range strings.Split(one, "|") {
+				part = lists.Unquote(strings.TrimSpace(part))
 				add(part)
-				add(strings.Trim(strings.TrimSpace(part), `"`))
 				for _, item := range strings.Split(part, ",") {
-					add(item)
+					add(lists.Unquote(strings.TrimSpace(item)))
 				}
 			}
 		}

@@ -126,18 +126,18 @@ func read(path string) ([]byte, error) {
 // gives ok and nothing.
 func chromiumProfile(browser, folder string) (found []model.Extension, ok bool) {
 	// The browser keeps the list in one of two files, depending on its version.
-	var lists [][]byte
+	var records [][]byte
 	for _, name := range []string{"Secure Preferences", "Preferences"} {
 		if data, err := read(filepath.Join(folder, name)); err == nil {
-			lists = append(lists, data)
+			records = append(records, data)
 		}
 	}
-	if len(lists) == 0 {
+	if len(records) == 0 {
 		return nil, false
 	}
 	seen := map[string]bool{}
 	readable := false
-	for _, data := range lists {
+	for _, data := range records {
 		extensions, err := Chromium(data, browser, filepath.Base(folder), folder)
 		if err != nil {
 			continue

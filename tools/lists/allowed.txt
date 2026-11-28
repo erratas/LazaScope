@@ -3,6 +3,10 @@
 # that it can read in a program, so that a list never finds its way back
 # into the programs' readable text unnoticed.
 #
+# The check looks for pieces of seven letters or more. A shorter piece,
+# such as a word of five letters, turns up in any program by chance, so the
+# check cannot speak for it, and this file does not list it.
+#
 # Each line: the piece, two spaces or more, the reason. There are four
 # kinds of reason:
 #   - LazaScope's own explanations name the thing, so that a reader learns
@@ -48,6 +52,7 @@ catalog                       Windows' catalogues of signed files, which the sig
 exclusion                     Defender's exclusions, which LazaScope lists
 chromium                      the kind of browser, in LazaScope's own code
 firefox                       the browser's name, in LazaScope's own code and words
+windows remote management     LazaScope's own name for a port that this part of Windows waits on
 google chrome                 the browser's name, in LazaScope's own words and on the made-up PC
 microsoft edge                the browser's name, in LazaScope's own words and on the made-up PC
 

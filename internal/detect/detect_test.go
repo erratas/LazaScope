@@ -37,10 +37,12 @@ func examples(t *testing.T) []example {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		// The parts are taken as they are: the last is empty for honest work.
 		parts := strings.Split(line, "\t")
-		if len(parts) != 6 {
-			t.Fatalf("an example has %d parts, not 6: %q", len(parts), line)
+		if len(parts) != 6 || parts[5] == "" {
+			t.Fatalf("an example needs 6 parts, the last of them the detections it sets off or the word quiet: it has %d: %q", len(parts), line)
+		}
+		if parts[5] == "quiet" {
+			parts[5] = "" // honest work, which must set nothing off
 		}
 		out = append(out, example{parts[0], Event{Name: parts[1], By: parts[2], Path: parts[3], Command: parts[4]}, parts[5]})
 	}

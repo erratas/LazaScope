@@ -129,13 +129,15 @@ func TestEveryUseNamesAList(t *testing.T) {
 }
 
 func TestEntries(t *testing.T) {
-	text := "# a note\n\nplain\n  spaced out  \n\"ends with a space \"\n\" both \"\n|bar\n= Group one\nunder it\n\"#not a note\"\nends\"\n"
-	want := []string{"plain", "spaced out", "ends with a space ", " both ", "|bar", "= Group one", "under it", "#not a note", `ends"`}
+	text := "# a note\n\nplain\n  spaced out  \n\"ends with a space \"\n\" both \"\n|bar\n= Group one\nunder it\n\"#not a note\"\nends\"\n\"\\currentversion\\run \"\n\"c:\\temp \"\n"
+	want := []string{"plain", "spaced out", "ends with a space ", " both ", "|bar", "= Group one", "under it", "#not a note", `ends"`, `\currentversion\run `, `c:\temp `}
 	if got := Entries(text); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
-	// Quote writes an entry so that it is read back the same.
-	for _, entry := range []string{"plain", "ends with a space ", " begins with one", "#note", "= group", `"quoted"`, `iex"`, `del "`, `back\slash`, `a "b" c`, "|iex", "tab\there"} {
+	// Quote writes an entry so that it is read back the same. Nothing between
+	// the quotes has a meaning of its own: a backslash stays a backslash, and
+	// a quote mark inside stays a quote mark.
+	for _, entry := range []string{"plain", "ends with a space ", " begins with one", "#note", "= group", `"quoted"`, `iex"`, `del "`, `back\slash`, `back\slash `, ` \n is two letters `, `a "b" c`, ` "inner" `, "|iex", "tab\there"} {
 		if got := Entries(Quote(entry) + "\n"); len(got) != 1 || got[0] != entry {
 			t.Errorf("%q is written as %s and read back as %q", entry, Quote(entry), got)
 		}
@@ -178,19 +180,26 @@ func TestPackAndUnpack(t *testing.T) {
 
 func TestRowsGroupsAndPairs(t *testing.T) {
 	read.Lock()
-	lines["test-rows"] = Entries("a | b | c\n one|two words| \" three \"\n")
-	lines["test-groups"] = Entries("loose\n= First\nx\ny\n= Second\n")
-	lines["test-pairs"] = Entries("name: value\nwith colons: a:b:c\nspaced: \" kept \"\n")
-	lines["test-bad"] = Entries("only | two\n")
+	written["test-rows"] = meaningful("a | b | c\n one|two words| \" three \"\n\" first \" | middle | \" last \"\n\"x\\y \" | \"\" | z\n")
+	written["test-groups"] = meaningful("loose\n= First\nx\n\" y \"\n\"= not a group\"\n= Second\n")
+	written["test-pairs"] = meaningful("name: value\nwith colons: a:b:c\nspaced: \" kept \"\npath: \"\\run \"\n")
+	written["test-bad"] = meaningful("only | two\n")
+	written["test-quoted"] = meaningful("\"name: value\"\n")
 	read.Unlock()
-	if got, want := Rows("test-rows", 3), [][]string{{"a", "b", "c"}, {"one", "two words", " three "}}; !reflect.DeepEqual(got, want) {
+	// A part between quotes keeps its spaces, also when the first and the
+	// last part of a row are both written so.
+	if got, want := Rows("test-rows", 3), [][]string{{"a", "b", "c"}, {"one", "two words", " three "}, {" first ", "middle", " last "}, {`x\y `, "", "z"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rows: got %q, want %q", got, want)
 	}
-	if got, want := Groups("test-groups"), []Group{{"", []string{"loose"}}, {"First", []string{"x", "y"}}, {"Second", nil}}; !reflect.DeepEqual(got, want) {
+	// An entry between quotes is an entry, whatever it begins with.
+	if got, want := Groups("test-groups"), []Group{{"", []string{"loose"}}, {"First", []string{"x", " y ", "= not a group"}}, {"Second", nil}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("groups: got %q, want %q", got, want)
 	}
-	if got, want := Pairs("test-pairs"), []Pair{{"name", "value"}, {"with colons", "a:b:c"}, {"spaced", " kept "}}; !reflect.DeepEqual(got, want) {
+	if got, want := Pairs("test-pairs"), []Pair{{"name", "value"}, {"with colons", "a:b:c"}, {"spaced", " kept "}, {"path", `\run `}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pairs: got %q, want %q", got, want)
+	}
+	if got, want := Lines("test-groups"), []string{"loose", "= First", "x", " y ", "= not a group", "= Second"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("lines: got %q, want %q", got, want)
 	}
 	if got := Named("test-pairs")["with colons"]; got != "a:b:c" {
 		t.Errorf("named: got %q", got)
@@ -201,6 +210,7 @@ func TestRowsGroupsAndPairs(t *testing.T) {
 	for what, wrong := range map[string]func(){
 		"a row with too few parts": func() { Rows("test-bad", 3) },
 		"an entry with no name":    func() { Pairs("test-groups") },
+		"a name between quotes":    func() { Pairs("test-quoted") },
 		"a list that is not there": func() { Text("no such list") },
 	} {
 		func() {

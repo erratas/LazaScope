@@ -81,11 +81,11 @@ var (
 	// fetches finds a PowerShell command that fetches something from the
 	// internet: any of the words in the list watch-fetch-words.
 	fetches = sync.OnceValue(func() *regexp.Regexp {
-		var words []string
-		for _, word := range lists.Lines("watch-fetch-words") {
-			words = append(words, regexp.QuoteMeta(word))
+		var commands []string
+		for _, command := range lists.Lines("watch-fetch-words") {
+			commands = append(commands, regexp.QuoteMeta(command))
 		}
-		return regexp.MustCompile(`(?i)\b(` + strings.Join(words, "|") + `)\b`)
+		return regexp.MustCompile(`(?i)\b(` + strings.Join(commands, "|") + `)\b`)
 	})
 )
 

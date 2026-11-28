@@ -54,7 +54,7 @@ What keeps this honest:
 
 - A test fails if `packed.bin` and the plain folder ever differ, so the readable files are what the programs carry.
 - `lazascope-cli lists` prints the lists out of the very program that is run.
-- The build fails if a piece of a list can be read in a built program. The exceptions are named, each with its reason, in `tools/lists/allowed.txt`: words that LazaScope's own explanations use, and the names of the Windows settings and functions that it reads and calls.
+- The build fails if a piece of a list, of seven letters or more, can be read in a built program. The exceptions are named, each with its reason, in `tools/lists/allowed.txt`: words that LazaScope's own explanations use, and the names of the Windows settings and functions that it reads and calls. A shorter piece, such as a word of five letters, turns up in any program by chance, so the check cannot speak for it.
 - Only lists are packed. LazaScope's code is not packed or scrambled in any way, so every Windows function it calls and every Windows setting it reads can still be read from the programs.
 
 The made-up pieces of the `--demo` PC that look like the real thing, such as its scrambled PowerShell command, are one of the lists. The example commands that the tests of the live watch use are packed too, in `internal/detect/testdata`: Microsoft Defender took the readable test file for a harmful script and removed it from the disk.

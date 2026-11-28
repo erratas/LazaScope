@@ -146,6 +146,10 @@ func Redirected(entry model.HostsEntry) (service, host string, ok bool) {
 // file, as the list mining-programs has them.
 var miners = sync.OnceValue(func() map[string]bool { return lists.Set("mining-programs") })
 
+// settings are the settings that only one miner takes on its command line,
+// by miner, as the list mining-settings has them.
+var settings = sync.OnceValue(func() []lists.Group { return lists.Groups("mining-settings") })
+
 // Miner reports whether a running program is mining cryptocurrency, by its
 // file's name or by the instructions on its command line, and says how.
 func Miner(p model.Process) (string, bool) {
@@ -159,9 +163,7 @@ func Miner(p model.Process) (string, bool) {
 			return "it was told to join a mining pool (" + sign + ")", true
 		}
 	}
-	// Settings that only one miner takes: the list mining-settings, which
-	// names the miner each belongs to.
-	for _, miner := range lists.Groups("mining-settings") {
+	for _, miner := range settings() {
 		for _, setting := range miner.Entries {
 			if strings.Contains(command, setting) {
 				return "its command line carries the settings of the miner " + miner.Name, true
