@@ -34,8 +34,10 @@ Version 1.0.2 came from antivirus software. The ZIP of version 1.0.1 was put on 
 - **The count on VirusTotal is from a first scan.** The count for version 1.0.1 grew for a day after its first scan, so this one can rise or fall too. VirusTotal's test computers had not yet run the programs when it was read, and the three flags that remain have not been reported to their makers.
 - A scanner can still read the names of the Windows functions LazaScope calls and of the Defender settings it reads, and the words its explanations use, so a rule that goes by those alone can still match. That was left so on purpose: what LazaScope does is not hidden.
 - A new program that is not code-signed can be flagged for being new, whatever it holds.
-- The planted-items check was not run on the test PC this round. GitHub's Windows build runs it when the changes are pushed.
+- The planted-items check was not run on the test PC this round. GitHub's Windows build ran it for the push to `main` and for the tag, and it passed both times.
 - LazaScope has still not run on Windows 11.
+
+The release step ran for the tag `v1.0.2` on 28 November 2026, after the same jobs had passed on `main`: the Linux tests in 33 seconds, the Windows build, tests, check for readable lists and planted-items check in 2 minutes 46 seconds, and the publishing in 13 seconds. GitHub reports the same SHA-256 for the published ZIP as the published `SHA256SUMS.txt` lists, and both programs in it are byte for byte the same as the ones built on the test PC from the same source, which are the ones VirusTotal scanned.
 
 ## Checks completed on 26 November 2026
 
