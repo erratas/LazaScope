@@ -25,7 +25,7 @@ Tests that run on any platform:
 go test ./internal/...
 ```
 
-Format Go changes with `gofmt`. On Windows, run `build.cmd` before submitting a change. It regenerates the resources, runs `go vet` and all the tests, builds both programs and runs `cmd/verify`.
+Format Go changes with `gofmt`. On Windows, run `build.cmd` before submitting a change. It regenerates the resources, runs `go vet` and all the tests, builds both programs, checks that no list can be read in them and runs `cmd/verify`.
 
 `cmd/verify` plants twelve harmless items in your own account (lines in your `Run` and `RunOnce` lists, files in your temporary and Downloads folders, a shortcut and a batch file in your Startup folder and two waiting programs), checks that eleven are flagged for the right reason and the twelfth is left alone, and removes them again. One of the eleven is a `Run` line that holds the standard harmless test line every antivirus agrees to call harmful, so that the antivirus is asked and answers; where no antivirus answers, that item is left out. It touches nothing outside your account and needs no administrator rights.
 
@@ -43,6 +43,7 @@ Format Go changes with `gofmt`. On Windows, run `build.cmd` before submitting a 
 | `internal/sigcheck` | Who signed a file, in the file or in a catalogue, with a memory of the answers |
 | `internal/files` | Looks each file up once: whether it exists, what it says of itself, who signed it |
 | `internal/rules` | The rules: plain functions over the facts, each with its reason and advice |
+| `internal/lists` | The lists the checks work from, such as the mining programs and wallet folders LazaScope knows: text files in `plain`, and `packed.bin`, which the programs carry |
 | `internal/scan` | Runs the collectors and ties what they found together |
 | `internal/view` | Lays the facts and findings out as the pages that the window and the report both show |
 | `internal/report` | The report as a web page, as text and as JSON |
@@ -52,6 +53,7 @@ Format Go changes with `gofmt`. On Windows, run `build.cmd` before submitting a 
 | `cmd/lazascope` | The app |
 | `cmd/lazascope-cli`, `cmd/verify` | The command-line tool and the planted-items check |
 | `tools/mkres` | Draws the icon and builds the Windows resource object |
+| `tools/lists` | Packs the lists, prints a packed file, and checks that no list can be read in a built program |
 
 `internal/sigcheck`, `internal/rules`, `internal/scripts` and `internal/compare` must not depend on the window or on each other's insides. They are meant to be used by other programs.
 
@@ -77,8 +79,16 @@ An antivirus may stop `cmd/verify`, because planting start-up entries is what an
 
 - A detection in `internal/detect` looks at one program starting: its name, its file, its command line and the program that started it. It reads nothing else.
 - Give it a title, a reason a person can follow, and the ATT&CK technique it stands for, checked on attack.mitre.org.
-- Add a case to `detect_test.go` that makes it fire, and one for the honest command most like it, which must stay quiet.
+- Write the pieces of a command line it looks for as names in `internal/detect/words.go`, and spell them out under the same names, in the same order, in the list `watch-words`. A test holds the two together.
+- Add an example that makes it fire, and one for the honest command most like it, which must stay quiet. The examples are kept packed, in `internal/detect/testdata/commands.pack`, because a readable file of attackers' commands is removed by Microsoft Defender. Print them with `go run ./tools/lists show internal/detect/testdata/commands.pack commands`, add your lines, and hand the whole text back to `go run ./tools/lists pack-one internal/detect/testdata/commands.pack commands` on its input. If you keep the text in a file while you work, expect your antivirus to take an interest in it, and delete it afterwards.
 - Print the table again with `lazascope-cli detections --markdown` and put it in `docs/DETECTIONS.md`. A test checks that the two agree.
+
+### Rules for a list
+
+- A list is a text file in `internal/lists/plain`. It begins with a note that says what it is for and how it is written, in plain English. `internal/lists` says how lists are read.
+- After changing one, run `go run ./tools/lists pack` and commit `internal/lists/packed.bin` with it. A test fails if the two differ.
+- **Whatever LazaScope looks for by name goes in a list, not in the code:** the names of programs, folders and sites of other software, the words of attackers' commands, example attack strings for the made-up PC. Written in the code, they end up as readable text in the programs, and antivirus software takes the programs for what the lists describe. `build.cmd` fails if a piece of a list can be read in a built program.
+- **LazaScope's own code is never packed or disguised,** and neither are the names of the Windows functions it calls and the Windows settings it reads. If a word of a list is also one of those, or is needed in an explanation, name it in `tools/lists/allowed.txt` with the reason.
 
 ### Rules for a collector
 

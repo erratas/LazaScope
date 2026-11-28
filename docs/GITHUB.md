@@ -36,8 +36,8 @@ A release is built and published by GitHub Actions when a version tag is pushed.
 4. Create and push the matching version tag:
 
 ```powershell
-git tag -a v1.0.1 -m "LazaScope v1.0.1"
-git push origin v1.0.1
+git tag -a v1.0.2 -m "LazaScope v1.0.2"
+git push origin v1.0.2
 ```
 
 The tag must match `VERSION`. Each tagged release uses the source at that tag. Use a new version instead of moving an existing release tag.

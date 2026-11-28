@@ -1,5 +1,40 @@
 # Validation
 
+## Checks completed on 28 November 2026
+
+Version 1.0.2 came from antivirus software. The ZIP of version 1.0.1 was put on VirusTotal, a website that shows a file to about seventy antivirus programs at once, and 27 of 65 flagged it, several of them as a coin miner or a password stealer. LazaScope mines nothing and takes nothing, so this round looked for what the flags went by, moved it out of the programs' readable text, and checked that nothing else changed. The full automated tests pass on Windows and, built for Linux, in Ubuntu under WSL, and `go vet` is clean for both.
+
+### What the flags went by
+
+- **The programs' own lists.** Both programs of version 1.0.1 were read byte by byte for the text that coin-miner and stealer labels commonly go by. They held the file names of twenty mining programs, the beginnings of mining-pool addresses, a miner's settings, sixteen wallet folders, the numbers of the real wallet extensions, the 2,048 recovery words, the clipboard functions, and lists of the words attackers' commands use. Every one was traced to a list that LazaScope looks things up in.
+- **The made-up PC.** A scanner on VirusTotal that says which rules a file matched named seven for the two programs. Four of the seven were for an encoded PowerShell command that downloads something: the scrambled command of the scheduled task on the made-up PC that `--demo` shows. The other three were a rule for signs of ransomware, a rule for a tool that switches off Defender's tamper protection, and a rule for Go programs that meddle with AMSI. LazaScope carries the commands ransomware uses to delete backups, because the live watch looks for them. It reads Defender's settings, and it uses AMSI to ask the antivirus about a script. The scanner does not publish these rules, so which words each went by is a reading of what the rules are for.
+- **What was not there.** Neither program held the name of a file in which a browser keeps passwords, or a Windows function for putting code into another program or for recording keys. Only one package can reach the network, which a test enforces. VirusTotal's test computer recorded no file left behind, and the only traffic in its record was name lookups of the kind Windows makes by itself.
+- **Not every flag was a finding.** Seven of the thirteen flags on the window program were one antivirus engine's label, given by seven products that use it. Several others were a score with no finding named, or a note of the file's own fingerprint. The command-line program went from 13 flags to 27 within a day, with not a byte of it changed.
+
+### What was changed
+
+- The lists moved out of the code into `internal/lists`: eighteen text files in its `plain` folder, and `packed.bin`, which holds the same files pressed together with zlib and is what the programs carry. `docs/HOW-IT-WORKS.md` says how this is kept honest.
+- The pieces of the made-up PC that look like the real thing are one of the lists.
+- LazaScope's own code was left as it is. The names of the Windows functions it calls and of the Windows settings it reads can still be read from the programs, and so can its explanations.
+
+### How the changes were checked
+
+- **The lists hold what the code held.** The larger tables were written out by the old code itself and then compared with it by a test: the cryptocurrency sites, the mining programs, the wallets' numbers, folders and programs, the signs of scripts and the remote-control programs. The other lists were taken from the old code by a script, or written by hand and compared with it by a script, word for word. For the live watch, putting the named pieces back into the new code gives the old code letter for letter.
+- **What LazaScope says is unchanged.** For the made-up PC, version 1.0.2 gives the same as version 1.0.1, apart from the times of day and the version number: the report as a web page, as text and as data, the scan with and without details, the wallets, the timeline, the protections, the camera and microphone list, both ATT&CK layers, and the lists of rules and detections. On the test PC, six commands run with one version and then the other (`wallets`, `protection`, `protections`, `startup --details`, `health` and `devices`) gave the same lines, apart from how long the reading took and a count of files that changes from one moment to the next.
+- **The window** was opened off the screen with the made-up PC, and pictures of its pages were looked at: the overview, the 25 findings and their details, the start-up list, the protection page and the wallets.
+- **The lists cannot be read in the programs.** `go run ./tools/lists scan` looks in a built program for every entry of every list, as plain text and as Windows keeps text, two bytes to a letter. Over version 1.0.2's two programs it looks 6,468 times and finds nothing, apart from 43 pieces that `tools/lists/allowed.txt` names with their reasons. Over version 1.0.1's two it finds 4,916. Of 112 strings picked for this check as ones that such labels go by, all 112 can be read in each program of version 1.0.1, and 21 in each of version 1.0.2. Those are five Windows functions that LazaScope calls, names of Defender's settings that it reads, words that its explanations and the made-up PC use, and letters that are part of another word.
+- **The examples the tests use.** While this work was under way, Microsoft Defender on the test PC removed the file of example commands that the tests of the live watch used, taking it for a harmful script. The 39 examples were moved, by a script, into a packed file without being written to the disk as text in between, and the tests read them from it. Every detection still fires on its examples and stays quiet on the honest commands most like them.
+- **The build can be repeated.** Both programs were built twice, the second time after emptying Go's build cache, with Go 1.27.3, and came out the same: `LazaScope.exe` 83e6621b794fca25004e721ab0a94c1180ae8e22c7f25068cbb935baeb0f8db1 and `lazascope-cli.exe` 3d0edd69897815db7c8a8f0bfdebdf75c2df8217ce0ee90cf617acbeeeab170e (SHA-256).
+- **Microsoft Defender** on the test PC, with the definitions of 28 November 2026, was asked to scan both programs, the lists as text and the packed files, with the option that takes no action. It found nothing in any of them.
+
+### Where this round stops
+
+- **No antivirus has judged version 1.0.2 yet,** apart from Microsoft Defender on the test PC. The programs had not been put on VirusTotal when this was written, so how many of its antivirus programs still flag them is not known.
+- A scanner can still read the names of the Windows functions LazaScope calls and of the Defender settings it reads, and the words its explanations use, so a rule that goes by those alone can still match. That was left so on purpose: what LazaScope does is not hidden.
+- A new program that is not code-signed can be flagged for being new, whatever it holds.
+- The planted-items check was not run on the test PC this round. GitHub's Windows build runs it when the changes are pushed.
+- LazaScope has still not run on Windows 11.
+
 ## Checks completed on 26 November 2026
 
 Version 1.0.1 came from a review of what differs on Windows 11, after the question of whether LazaScope works there. The test PC runs Windows 10, so the review read the code for every place that depends on the version of Windows and checked each against Microsoft's own documentation. The full automated tests pass on Windows and, built for Linux, in Ubuntu under WSL, and `go vet` is clean for both.

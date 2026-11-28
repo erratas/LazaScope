@@ -34,13 +34,30 @@ LazaScope is written in Go using only the standard library and Windows' own inte
 
 **The rules** are plain functions over the collected facts. They call nothing and read nothing, so each one is tested with made-up PCs, including the cases where it must stay quiet. A rule returns a finding with a title, the reason, what to do, the evidence, and the MITRE ATT&CK techniques it may be a trace of. There are 61 of them, listed in [The rules](RULES.md).
 
-**The detections** of the live watch are written as code too: each is a few lines in `internal/detect` that look at one program starting, with its reason, its ATT&CK technique, a test that makes it fire and one that keeps it quiet on the honest command most like it. There are 15, listed in [The detections](DETECTIONS.md).
+**The detections** of the live watch are written as code too: each is a few lines in `internal/detect` that look at one program starting, with its reason, its ATT&CK technique, a test that makes it fire and one that keeps it quiet on the honest command most like it. There are 15, listed in [The detections](DETECTIONS.md). The pieces of a command line they look for are named in the code and spelt out in the list `watch-words`.
 
 **The pages** are built once from the facts and the findings, and the window, the saved reports and the command-line tool all show the same pages.
 
 **One package reaches the network:** `internal/virustotal`, and only with a key the user set up. A test reads every source file and fails if any other package imports Go's network packages.
 
 The signature checker, the rules, the script reader and the detections know nothing of the window, so other tools can reuse them.
+
+## The lists
+
+Much of what LazaScope knows is lists: the file names of mining programs, the folders where wallets keep their files, the numbers of the real wallet extensions, the remote-control programs, the words that scripts and commands give themselves away with, and the 2,048 recovery words. Each is a text file in `internal/lists/plain`, with a note at its top that says what it is for.
+
+The programs do not carry these files as readable text. `internal/lists/packed.bin` holds them pressed together with zlib, the method ZIP files use, with no key and no password, and the programs open it the first time a list is asked for.
+
+The reason is antivirus software. A scanner that judges a file by the text in it cannot tell a list of things to look for from the things themselves, and version 1.0.1, which carried the lists as readable text, was reported as a coin miner and a password stealer. Other tools of this kind keep their lists in an encoded form for the same reason, and so do antivirus programs with their own.
+
+What keeps this honest:
+
+- A test fails if `packed.bin` and the plain folder ever differ, so the readable files are what the programs carry.
+- `lazascope-cli lists` prints the lists out of the very program that is run.
+- The build fails if a piece of a list can be read in a built program. The exceptions are named, each with its reason, in `tools/lists/allowed.txt`: words that LazaScope's own explanations use, and the names of the Windows settings and functions that it reads and calls.
+- Only lists are packed. LazaScope's code is not packed or scrambled in any way, so every Windows function it calls and every Windows setting it reads can still be read from the programs.
+
+The made-up pieces of the `--demo` PC that look like the real thing, such as its scrambled PowerShell command, are one of the lists. The example commands that the tests of the live watch use are packed too, in `internal/detect/testdata`: Microsoft Defender took the readable test file for a harmful script and removed it from the disk.
 
 ## The recovery-phrase finder
 

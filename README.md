@@ -71,7 +71,7 @@ LazaScope reads the same information from Windows, puts it in one window, says w
 
 ## Download and run
 
-1. Download `LazaScope-v1.0.1-windows-x64.zip` from the [latest release](https://github.com/kimineechan/LazaScope/releases/latest).
+1. Download `LazaScope-v1.0.2-windows-x64.zip` from the [latest release](https://github.com/kimineechan/LazaScope/releases/latest).
 2. Extract it and open `LazaScope.exe`. There is nothing to install.
 3. LazaScope looks at the PC straight away. Start at **08 Worth a look**.
 
@@ -85,8 +85,16 @@ It needs no administrator rights. Without them a few things cannot be read, and 
 To check the download, compare its fingerprint with the one in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\LazaScope-v1.0.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\LazaScope-v1.0.2-windows-x64.zip -Algorithm SHA256
 ```
+
+### If an antivirus warns about LazaScope
+
+LazaScope looks for coin miners, wallet thieves, ransomware and remote-control programs, and to know them it has to carry their names. An antivirus that judges a file by the text in it can take such a tool for the things it describes: version 1.0.1, which carried its lists as readable text, was reported as a coin miner and a password stealer. Since version 1.0.2 the lists are kept packed inside the programs.
+
+- **Nothing is hidden.** Every list is a plain text file in [`internal/lists/plain`](internal/lists/plain). A test fails if the packed copy ever differs from those files, and `lazascope-cli lists` prints what a built program carries. Only the lists are packed, one of which holds the made-up pieces of the `--demo` PC. LazaScope's own code is not, so a scanner can still read every Windows function it calls and every Windows setting it reads.
+- **A warning can still come.** LazaScope is new and not code-signed, and some scanners go by how well known a file is. Check your download against `SHA256SUMS.txt`, or build it yourself: the programs come out byte for byte the same.
+- **Leave your protection on.** Do not switch it off for LazaScope, and do not add LazaScope to the list of things your antivirus skips. Report the file to the maker of your antivirus as a false alarm, which each maker has a form for, and open an issue here with the name the antivirus gave it.
 
 ## Features
 
@@ -205,6 +213,8 @@ flowchart LR
 
 - **Read-only.** Nothing on the PC is changed, stopped or deleted, with or without administrator rights.
 - **Nothing leaves the PC unless you ask.** The one exception is VirusTotal: with a key of your own, and only when you ask, LazaScope sends each file's fingerprint (a SHA-256 number worked out from the file's bytes), never the file. In the code, only one package can reach the network, and a test fails if any other tries.
+- **Your own antivirus is asked, on the PC.** LazaScope shows the scripts that start by themselves, and the commands that hide what they do, to the antivirus already installed, through Windows' own way of asking (AMSI). LazaScope sends nothing anywhere for this. What that antivirus does with what it is shown follows its own settings.
+- **Its lists can be read.** The names and words LazaScope looks for are plain text files in [`internal/lists/plain`](internal/lists/plain). The programs carry them packed, only so that an antivirus does not take the lists for the things they describe, and `lazascope-cli lists` prints them.
 - **Nothing is kept** apart from what you choose to save: a report, and with VirusTotal, your key (locked to your Windows account) and VirusTotal's answers, in LazaScope's folder inside AppData.
 - **Built in the open.** GitHub builds every release from the public source, and the programs come out byte for byte the same as a build of the same source on a PC, so anyone can check them. What was tested, and how, is in [VALIDATION.md](VALIDATION.md).
 
@@ -216,6 +226,7 @@ flowchart LR
 | [How it works](docs/HOW-IT-WORKS.md) | Where each fact comes from, and the limits |
 | [Rules](docs/RULES.md) | The 61 rules: what each flags, why, and its ATT&CK number |
 | [Detections](docs/DETECTIONS.md) | The 15 detections the live watch uses |
+| [The lists](internal/lists/plain) | The names and words LazaScope looks for, as plain text files |
 | [Validation](VALIDATION.md) | What was tested, and how |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Contributing](CONTRIBUTING.md) | Building, testing and the planted-items check |

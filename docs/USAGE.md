@@ -12,7 +12,7 @@ The window has no title bar from Windows. Drag it by its top part, around the na
 
 The app targets **64-bit Windows 10 and Windows 11**. You do not need Go, Node, Python or an installer. Nothing is uploaded unless you ask: looking a file up on VirusTotal sends its fingerprint, never the file.
 
-The programs are not code-signed. The first time, Windows SmartScreen may say it does not recognise the app: choose **More info**, then **Run anyway**. On Windows 11, where Smart App Control is switched on, Windows may refuse to open LazaScope at all, as Smart App Control has no way to allow one program.
+The programs are not code-signed. The first time, Windows SmartScreen may say it does not recognise the app: choose **More info**, then **Run anyway**. On Windows 11, where Smart App Control is switched on, Windows may refuse to open LazaScope at all, as Smart App Control has no way to allow one program. If your antivirus warns about LazaScope, see [Antivirus warnings](#antivirus-warnings).
 
 To see what findings look like without having any, start it with `--demo`. It then shows a made-up PC in place of yours.
 
@@ -357,12 +357,38 @@ Windows reports new programs once a second, so one that starts and ends within t
 | `devices` | Lists which programs used the camera and the microphone, and when |
 | `live [seconds]` | Watches programs start, and checks each against the detections (60 seconds unless told) |
 | `detections` | Lists every detection. `--markdown` prints the table in [The detections](DETECTIONS.md) |
+| `lists [name]...` | Lists the lists of names and words LazaScope works from, such as the mining programs and the wallet folders it knows, or prints the ones named, as they are written. See [Antivirus warnings](#antivirus-warnings) |
 | `version` | Prints the version |
 | `help` | Prints the list of commands |
 
 A command that is given an option or a file name it does not take says so and does nothing. The tool ends with 0 when it worked, 1 when what it was asked could not be done, 2 when the command itself was wrong, and 3 if it stopped on a fault of its own.
 
 `scan`, `report`, `find`, `attack`, `wallets`, `timeline`, `protections` and `devices` take `--demo` to show the made-up PC.
+
+## Antivirus warnings
+
+Some antivirus programs warn about tools that look for malware, because such a tool carries the names of what it looks for. Version 1.0.1 was reported as a coin miner and a password stealer for that reason alone. Since version 1.0.2 LazaScope keeps its lists packed inside the programs, where an antivirus that reads a file for known text no longer takes them for the things they describe.
+
+Nothing is hidden by it. To read the lists a program carries:
+
+```powershell
+.\lazascope-cli.exe lists
+.\lazascope-cli.exe lists mining-programs
+```
+
+They are the same text files as in `internal/lists/plain` in the source, and a test fails if the two ever differ. [How it works](HOW-IT-WORKS.md#the-lists) says more.
+
+A warning can still come: LazaScope is new and not code-signed, and some antivirus programs go by how well known a file is. If yours warns:
+
+1. Check that the download is the published one. Compare its fingerprint with the one in `SHA256SUMS.txt`:
+
+   ```powershell
+   Get-FileHash .\LazaScope-v1.0.2-windows-x64.zip -Algorithm SHA256
+   ```
+
+2. Leave your protection on, and do not add LazaScope to the list of things your antivirus skips. That list is one of the things LazaScope itself points out on a PC.
+3. Report the file to the maker of your antivirus as a false alarm. Each maker has a form for it.
+4. Open an issue with the name your antivirus gave the file, so that the cause can be looked for.
 
 ## Limits
 
