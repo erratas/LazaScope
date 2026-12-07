@@ -104,8 +104,10 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 	}
 	for i := range s.Linux.Startup {
 		st := &s.Linux.Startup[i]
-		st.From = owners[st.Source]
-		st.System = st.From.Source == "apt"
+		if owner := owners[st.Source]; owner.Source != "" {
+			st.From = owner
+		}
+		st.System = st.From.Source == "apt" || st.From.Source == "snap"
 		if st.Program.Path != "" {
 			st.Program.Package = owners[st.Program.Path]
 			if info, err := os.Stat(st.Program.Path); err == nil {

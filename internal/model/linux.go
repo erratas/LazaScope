@@ -25,6 +25,7 @@ type LinuxStart struct {
 	Enabled bool
 	System  bool    // its file was installed by a package, not added by hand
 	From    Package // the package its file came from
+	Unread  bool    // its file can only be read as root, so what it runs is not known
 }
 
 // LinuxProtection is how a Linux PC is protected.

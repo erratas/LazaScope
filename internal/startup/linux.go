@@ -26,7 +26,11 @@ func Linux() ([]model.LinuxStart, []string, []model.Gap) {
 	var list []model.LinuxStart
 	var gaps []model.Gap
 	list = append(list, systemUnits()...)
-	for _, home := range homes() {
+	readable, closed := homes()
+	if len(closed) > 0 {
+		gaps = append(gaps, model.Gap{Area: model.StartsWithWindows, What: "What starts by itself for the people of these home folders can only be read as root or by them: " + strings.Join(closed, ", ") + "."})
+	}
+	for _, home := range readable {
 		list = append(list, userUnits(home.name, home.dir)...)
 		list = append(list, autostart(home.dir+"/.config/autostart", home.name, false)...)
 		for _, rc := range []string{".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".xprofile", ".xsessionrc"} {
@@ -61,27 +65,38 @@ func Linux() ([]model.LinuxStart, []string, []model.Gap) {
 	}
 	preload := lines(at("etc/ld.so.preload"))
 	sort.SliceStable(list, func(i, j int) bool { return list[i].Kind < list[j].Kind })
+	var hidden []string
+	for _, st := range list {
+		if st.Unread {
+			hidden = append(hidden, st.Name)
+		}
+	}
+	if len(hidden) > 0 {
+		gaps = append(gaps, model.Gap{Area: model.StartsWithWindows, What: "What these start-up files run can only be read as root: " + strings.Join(hidden, ", ") + "."})
+	}
 	return list, preload, gaps
 }
 
 type home struct{ name, dir string }
 
-// homes lists the people with a home folder LazaScope may read.
-func homes() []home {
-	var out []home
+// homes lists the home folders of people and of root that LazaScope may
+// read, and names those it may not: their start-up files are unseen.
+func homes() (readable []home, unread []string) {
 	seen := map[string]bool{}
 	for _, line := range lines(at("etc/passwd")) {
 		f := strings.Split(line, ":")
-		if len(f) < 7 || !strings.HasPrefix(f[5], "/home/") || seen[f[5]] {
+		if len(f) < 7 || seen[f[5]] || !(strings.HasPrefix(f[5], "/home/") || f[2] == "0" && f[5] == "/root") {
 			continue
 		}
 		seen[f[5]] = true
 		dir := filepath.Join(LinuxRoot, f[5])
 		if _, err := os.ReadDir(dir); err == nil {
-			out = append(out, home{f[0], dir})
+			readable = append(readable, home{f[0], dir})
+		} else if !os.IsNotExist(err) {
+			unread = append(unread, f[5])
 		}
 	}
-	return out
+	return readable, unread
 }
 
 // systemUnits lists the enabled system units, and the units someone added
@@ -170,6 +185,12 @@ func unit(name, file, owner string, on bool) model.LinuxStart {
 	if owner != "" {
 		s.User = owner
 	}
+	if f, err := os.Open(file); err != nil {
+		s.Unread = !os.IsNotExist(err)
+	} else {
+		f.Close()
+	}
+	snappy := false
 	for _, line := range lines(file) {
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
@@ -180,6 +201,8 @@ func unit(name, file, owner string, on bool) model.LinuxStart {
 			if s.Command == "" {
 				s.Command = strings.TrimSpace(value)
 			}
+		case "X-Snappy":
+			snappy = strings.TrimSpace(value) == "yes"
 		case "User":
 			if owner == "" {
 				s.User = strings.TrimSpace(value)
@@ -200,7 +223,31 @@ func unit(name, file, owner string, on bool) model.LinuxStart {
 	if s.Kind != "systemd timer" {
 		s.Program = model.File{Path: firstProgram(strings.TrimLeft(s.Command, "@-+!:"))}
 	}
+	if snappy {
+		s.From = snapUnit(s.Command)
+	}
 	return s
+}
+
+// snapUnit names the snap that a unit snapd wrote belongs to, from its
+// "snap run <snap>.<app>" command. snapd writes such units when it
+// installs a snap, so they count as the snap's own; a snap installed from
+// a file rather than the Snap Store has a revision starting with x, and
+// is not checked by the store.
+func snapUnit(command string) model.Package {
+	_, app, ok := strings.Cut(command, "snap run ")
+	if !ok {
+		return model.Package{}
+	}
+	name, _, _ := strings.Cut(strings.Fields(app + " ?")[0], ".")
+	rev, err := os.Readlink(at("snap/" + name + "/current"))
+	if err != nil {
+		return model.Package{}
+	}
+	if strings.HasPrefix(rev, "x") {
+		return model.Package{Source: "local snap", Name: name}
+	}
+	return model.Package{Source: "snap", Name: name, Checked: true}
 }
 
 // autostart lists the .desktop entries (and anything else) in an autostart folder.

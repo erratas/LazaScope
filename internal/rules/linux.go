@@ -331,8 +331,12 @@ var linuxRules = []Rule{
 					continue // a sharper rule already speaks about it
 				}
 				r.at(StartRef(st))
+				runs := "It runs " + orNone(st.Command) + " as root."
+				if st.Unread {
+					runs = "Its file can only be read as root, so what it runs, and as which account, is not known."
+				}
 				found = append(found, r.find(st.Name,
-					st.Kind+" set up in "+st.Source+", which no package installed. It runs "+orNone(st.Command)+" as root.",
+					st.Kind+" set up in "+st.Source+", which no package installed. "+runs,
 					"If you or a tool you trust set it up, this is expected. "+seeStartLinux,
 					aboutStart(st)...))
 			}
