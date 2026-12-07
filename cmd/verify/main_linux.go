@@ -13,7 +13,8 @@
 // /tmp/lazascope-planted. Nothing for the whole PC is touched and no root
 // is needed. Each planted thing is harmless even if it ran: the start-up
 // programs are copies of /bin/true, the download line exits before its
-// download, and the two running programs are copies of /bin/sleep.
+// download, and the two running programs are copies of this program,
+// which only wait when started from the planted folder.
 //
 // LazaScope itself never writes anything. The writing is all here.
 package main
@@ -66,6 +67,14 @@ func (p places) files() []string {
 }
 
 func main() {
+	// The two planted running programs are copies of this program. Started
+	// from the planted folder it does nothing but wait, then ends.
+	if self, err := os.Executable(); err == nil && strings.Contains(self, "/"+mark+"/") {
+		if len(os.Args) > 1 && os.Args[1] == "--wait" {
+			time.Sleep(10 * time.Minute)
+		}
+		return
+	}
 	home, err := os.UserHomeDir()
 	if err != nil || !filepath.IsAbs(home) {
 		fmt.Println("FAILED: this account's home folder could not be found")
@@ -214,11 +223,15 @@ func put(p places) ([]plant, error) {
 		return nil, err
 	}
 
-	sleeper, gone := filepath.Join(p.temp, "lzsleeper"), filepath.Join(p.temp, "lzgone")
-	if err := copyFile("/bin/sleep", sleeper); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		return nil, err
 	}
-	if err := copyFile("/bin/sleep", gone); err != nil {
+	sleeper, gone := filepath.Join(p.temp, "lzsleeper"), filepath.Join(p.temp, "lzgone")
+	if err := copyFile(self, sleeper); err != nil {
+		return nil, err
+	}
+	if err := copyFile(self, gone); err != nil {
 		return nil, err
 	}
 	first, err := start(sleeper)
@@ -244,16 +257,22 @@ func put(p places) ([]plant, error) {
 	}, nil
 }
 
-// start runs a planted copy of sleep in the background, in its own
-// process group so that stopPlanted can end it.
+// start runs a planted copy of this program, which waits, in the
+// background; stopPlanted ends it by its file.
 func start(path string) (int, error) {
-	cmd := exec.Command(path, "600")
+	var out strings.Builder
+	cmd := exec.Command(path, "--wait")
+	cmd.Stderr = &out
 	if err := cmd.Start(); err != nil {
 		return 0, err
 	}
-	go cmd.Wait()
-	// Give Linux a moment to show the new process under /proc.
-	time.Sleep(200 * time.Millisecond)
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err := <-ended:
+		return 0, fmt.Errorf("the planted program %s ended at once (%v): %s", path, err, strings.TrimSpace(out.String()))
+	case <-time.After(300 * time.Millisecond):
+	}
 	return cmd.Process.Pid, nil
 }
 
