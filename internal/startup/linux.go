@@ -59,7 +59,11 @@ func Linux() ([]model.LinuxStart, []string, []model.Gap) {
 		for _, line := range lines(p) {
 			if i := strings.Index(line, "RUN+="); i >= 0 {
 				cmd := strings.Trim(strings.SplitN(line[i+5:], ",", 2)[0], `" `)
-				list = append(list, model.LinuxStart{Kind: "udev rule", Name: filepath.Base(p), Source: p, Command: cmd, Program: model.File{Path: firstProgram(cmd)}, User: "root", Enabled: true})
+				rule := model.LinuxStart{Kind: "udev rule", Name: filepath.Base(p), Source: p, Command: cmd, Program: model.File{Path: firstProgram(cmd)}, User: "root", Enabled: true}
+				if name, ok := strings.CutPrefix(rule.Name, "70-snap."); ok {
+					rule.From = snapPackage(strings.TrimSuffix(name, ".rules")) // snapd writes these for each snap
+				}
+				list = append(list, rule)
 			}
 		}
 	}
@@ -223,26 +227,22 @@ func unit(name, file, owner string, on bool) model.LinuxStart {
 	if s.Kind != "systemd timer" {
 		s.Program = model.File{Path: firstProgram(strings.TrimLeft(s.Command, "@-+!:"))}
 	}
-	if snappy {
-		s.From = snapUnit(s.Command)
+	if after, ok := strings.CutPrefix(name, "snap."); ok && snappy {
+		snap, _, _ := strings.Cut(after, ".")
+		s.From = snapPackage(snap)
 	}
 	return s
 }
 
-// snapUnit names the snap that a unit snapd wrote belongs to, from its
-// "snap run <snap>.<app>" command. snapd writes such units when it
-// installs a snap, so they count as the snap's own; a snap installed from
-// a file rather than the Snap Store has a revision starting with x, and
-// is not checked by the store.
-func snapUnit(command string) model.Package {
-	_, app, ok := strings.Cut(command, "snap run ")
-	if !ok {
-		return model.Package{}
-	}
-	name, _, _ := strings.Cut(strings.Fields(app + " ?")[0], ".")
+// snapPackage is the snap a file snapd wrote belongs to: snapd writes a
+// unit "snap.<snap>.<app>.service" (or .timer) for each service of a snap,
+// and a udev rule "70-snap.<snap>.rules". It counts as the snap's own while
+// that snap is installed. A snap installed from a file rather than the
+// Snap Store has a revision starting with x, and the store never checked it.
+func snapPackage(name string) model.Package {
 	rev, err := os.Readlink(at("snap/" + name + "/current"))
 	if err != nil {
-		return model.Package{}
+		return model.Package{} // the snap is gone; the file was left behind
 	}
 	if strings.HasPrefix(rev, "x") {
 		return model.Package{Source: "local snap", Name: name}

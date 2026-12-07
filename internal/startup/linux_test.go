@@ -48,6 +48,11 @@ func TestLinuxStartup(t *testing.T) {
 	write("etc/systemd/system/snap.docker.dockerd.service", "[Unit]\nX-Snappy=yes\n[Service]\nExecStart=/usr/bin/snap run docker.dockerd\n")
 	link("../snap.docker.dockerd.service", "etc/systemd/system/multi-user.target.wants/snap.docker.dockerd.service")
 	link("2963", "snap/docker/current")
+	write("etc/systemd/system/snap.docker.cleanup.timer", "[Unit]\nX-Snappy=yes\n[Timer]\nOnCalendar=daily\n")
+	link("../snap.docker.cleanup.timer", "etc/systemd/system/timers.target.wants/snap.docker.cleanup.timer")
+	write("etc/systemd/system/snap.docker.fix.service", "[Unit]\nX-Snappy=yes\n[Service]\nExecStart=/usr/bin/snap run --timer=00:00-24:00 docker.fix\n")
+	write("etc/systemd/system/snap.gone.d.service", "[Unit]\nX-Snappy=yes\n[Service]\nExecStart=/usr/bin/snap run gone.d\n")
+	write("etc/udev/rules.d/70-snap.docker.rules", "TAG==\"snap_docker\", RUN+=\"/usr/lib/snapd/snap-device-helper $env{ACTION}\"\n")
 	write("etc/systemd/system/snap.mine.d.service", "[Unit]\nX-Snappy=yes\n[Service]\nExecStart=/usr/bin/snap run mine.d\n")
 	link("x1", "snap/mine/current")
 	write("etc/systemd/system/secret.service", "[Service]\nExecStart=/opt/s\n")
@@ -119,6 +124,14 @@ func TestLinuxStartup(t *testing.T) {
 		case "snap.docker.dockerd.service":
 			if x.From.Source != "snap" || x.From.Name != "docker" {
 				t.Errorf("a unit snapd wrote is not the snap's: %+v", x.From)
+			}
+		case "snap.docker.cleanup.timer", "snap.docker.fix.service", "70-snap.docker.rules":
+			if x.From.Source != "snap" || x.From.Name != "docker" {
+				t.Errorf("%s is snapd's, for docker: %+v", x.Name, x.From)
+			}
+		case "snap.gone.d.service":
+			if x.From.Source != "" {
+				t.Errorf("a unit left behind by a removed snap: %+v", x.From)
 			}
 		case "snap.mine.d.service":
 			if x.From.Source != "local snap" {
