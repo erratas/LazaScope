@@ -85,7 +85,7 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 	if parts.Guard { // accounts are part of the defences, as on Windows
 		guard(model.Accounts, "Who can get in", &s.Gaps, func() {
 			var gaps []model.Gap
-			s.Linux.Accounts, gaps = accounts.Linux(s.Processes, s.Connections)
+			s.Linux.Accounts, gaps = accounts.Linux(s.Processes, s.Connections, s.User, s.Elevated)
 			s.Gaps = append(s.Gaps, gaps...)
 		})
 	}

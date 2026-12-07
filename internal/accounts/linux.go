@@ -40,9 +40,19 @@ var remoteTools = map[string]string{
 	"cloudflared": "Cloudflare tunnel to the internet", "frpc": "frp tunnel to the internet", "chisel": "chisel tunnel",
 }
 
+// usualPorts are where each remote tool waits unless set otherwise. They
+// are used only for a tool that belongs to another account, whose own
+// sockets LazaScope cannot tie to it without root.
+var usualPorts = map[string][]int{
+	"xrdp": {3389}, "gnome-remote-de": {3389}, "krfb": {5900}, "krfb-virtualmonitor": {5900}, "x11vnc": {5900}, "Xvnc": {5900}, "vino-server": {5900},
+	"rustdesk": {21116, 21118}, "anydesk": {7070}, "teamviewerd": {5938}, "zerotier-one": {9993}, "tailscaled": {41641},
+}
+
 // Linux reads the accounts and remote access. processes are the running
-// programs and connections the look already read, to see what runs and listens.
-func Linux(processes []model.Process, connections []model.Connection) (model.LinuxAccounts, []model.Gap) {
+// programs and connections the look already read, to see what runs and
+// listens; user is the account LazaScope runs as, and elevated whether
+// that is root, who sees every program's sockets.
+func Linux(processes []model.Process, connections []model.Connection, user string, elevated bool) (model.LinuxAccounts, []model.Gap) {
 	var a model.LinuxAccounts
 	var gaps []model.Gap
 
@@ -101,6 +111,7 @@ func Linux(processes []model.Process, connections []model.Connection) (model.Lin
 	// SSH: what the server allows. sshd takes the first value it reads, and
 	// reads the files in sshd_config.d before the rest of sshd_config.
 	password, root := "", ""
+	var sshPorts []int
 	var conf []string
 	main := lines(at("etc/ssh/sshd_config"))
 	for _, l := range main {
@@ -132,11 +143,22 @@ func Linux(processes []model.Process, connections []model.Connection) (model.Lin
 			if root == "" {
 				root = f[1]
 			}
+		case "port":
+			if n := atoi(f[1]); n > 0 && !containsInt(sshPorts, n) {
+				sshPorts = append(sshPorts, n)
+			}
 		case "match":
 			goto done // settings after Match apply to some connections only
 		}
 	}
 done:
+	if len(sshPorts) == 0 {
+		sshPorts = []int{22}
+	}
+	usual := map[string][]int{"sshd": sshPorts}
+	for k, v := range usualPorts {
+		usual[k] = v
+	}
 	if len(conf) > 0 {
 		a.SSHPassword = model.Say(password != "no")
 		if root == "" {
@@ -178,13 +200,20 @@ done:
 	}
 
 	// Remote access programs that run, and the ports they wait on.
-	ports := map[uint32][]int{}
+	ports := map[uint32][]model.Connection{}
+	var unowned []model.Connection
 	for _, c := range connections {
-		if c.Listening && c.Reach != model.ThisPC {
-			ports[c.PID] = append(ports[c.PID], c.LocalPort)
+		if !c.Listening || c.Reach == model.ThisPC {
+			continue
+		}
+		if c.PID == 0 && c.Process == "" {
+			unowned = append(unowned, c)
+		} else {
+			ports[c.PID] = append(ports[c.PID], c)
 		}
 	}
 	tools := map[string]*model.RemoteTool{}
+	var toolNames []string
 	for _, p := range processes {
 		what, ok := remoteTools[p.Name]
 		if !ok {
@@ -194,17 +223,35 @@ done:
 		if t == nil {
 			t = &model.RemoteTool{Name: p.Name, What: what, Running: true}
 			tools[p.Name] = t
+			toolNames = append(toolNames, p.Name)
 		}
-		for _, port := range ports[p.PID] {
-			if !containsInt(t.Ports, port) {
-				t.Ports = append(t.Ports, port)
+		for _, c := range ports[p.PID] {
+			switch {
+			case c.ShortLivedUDP():
+				t.ShortLived++
+			case !containsInt(t.Ports, c.LocalPort):
+				t.Ports = append(t.Ports, c.LocalPort)
 			}
 		}
 		if p.Name == "sshd" {
 			a.SSHRunning = true
 		}
+		if !elevated && p.User != "" && p.User != user {
+			t.Guessed = true // its own sockets are hidden; see below
+		}
 	}
-	for _, t := range tools {
+	for _, name := range toolNames {
+		t := tools[name]
+		if t.Guessed && len(t.Ports) == 0 {
+			for _, c := range unowned {
+				if containsInt(usual[name], c.LocalPort) && !containsInt(t.Ports, c.LocalPort) {
+					t.Ports = append(t.Ports, c.LocalPort)
+				}
+			}
+			t.PortsUnknown = len(t.Ports) == 0 && len(usual[name]) > 0
+		} else {
+			t.Guessed = false
+		}
 		sort.Ints(t.Ports)
 		a.Remote = append(a.Remote, *t)
 	}

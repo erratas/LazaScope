@@ -40,7 +40,7 @@ func TestLinuxAccounts(t *testing.T) {
 	write(t, root, "etc/sudoers", "Defaults env_reset\nroot ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) ALL\n@includedir /etc/sudoers.d\n", 0o644)
 	write(t, root, "etc/sudoers.d/model-swap", "alex ALL=(root) NOPASSWD: /usr/local/bin/swap\n", 0o644)
 	write(t, root, "etc/sudoers.d/secret", "x ALL=(ALL) ALL\n", 0o000)
-	write(t, root, "etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\nPasswordAuthentication yes\nMatch User bob\n  PermitRootLogin yes\n", 0o644)
+	write(t, root, "etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\nPort 2222\nPasswordAuthentication yes\nMatch User bob\n  PermitRootLogin yes\n", 0o644)
 	write(t, root, "etc/ssh/sshd_config.d/50-local.conf", "PasswordAuthentication no\n", 0o644)
 	write(t, root, "home/alex/.ssh/authorized_keys", "# mine\nssh-ed25519 AAAA one\nssh-rsa BBBB two\n", 0o600)
 
@@ -50,9 +50,20 @@ func TestLinuxAccounts(t *testing.T) {
 	write(t, root, "var/log/wtmp", string(wtmp), 0o644)
 	write(t, root, "var/log/btmp", "", 0o000)
 
-	procs := []model.Process{{PID: 10, Name: "sshd"}, {PID: 11, Name: "xrdp"}, {PID: 12, Name: "bash"}}
-	conns := []model.Connection{{PID: 11, Listening: true, LocalPort: 3389, Reach: model.Internet}, {PID: 10, Listening: true, LocalPort: 22, Reach: model.Internet}, {PID: 10, Listening: true, LocalPort: 22, Reach: model.Internet}}
-	a, gaps := Linux(procs, conns)
+	// As on Venus: sshd and xrdp run as root, so without root their own
+	// sockets show up with no owner; kdeconnectd runs as the user.
+	procs := []model.Process{{PID: 10, Name: "sshd", User: "root"}, {PID: 11, Name: "xrdp", User: "root"}, {PID: 12, Name: "bash", User: "alex"}, {PID: 13, Name: "kdeconnectd", User: "alex"}, {PID: 14, Name: "x11vnc", User: "root"}}
+	conns := []model.Connection{
+		{Protocol: "TCP", Listening: true, LocalPort: 3389, Reach: model.Internet},
+		{Protocol: "TCP", Listening: true, LocalPort: 2222, Reach: model.Internet},
+		{Protocol: "TCP", Listening: true, LocalPort: 2222, Reach: model.Internet},
+		{Protocol: "TCP", Listening: true, LocalPort: 22, Reach: model.Internet}, // not sshd's: its config moved it to 2222
+		{PID: 13, Process: "kdeconnectd", Protocol: "TCP", Listening: true, LocalPort: 1716, Reach: model.LocalNetwork},
+		{PID: 13, Process: "kdeconnectd", Protocol: "UDP", Listening: true, LocalPort: 1716, Reach: model.LocalNetwork},
+		{PID: 13, Process: "kdeconnectd", Protocol: "UDP", Listening: true, LocalPort: 41640, Reach: model.LocalNetwork},
+		{PID: 13, Process: "kdeconnectd", Protocol: "UDP", Listening: true, LocalPort: 53704, Reach: model.LocalNetwork},
+	}
+	a, gaps := Linux(procs, conns, "alex", false)
 
 	if len(a.Root) != 2 || a.Root[1] != "toor" {
 		t.Errorf("accounts with user id 0: %v", a.Root)
@@ -84,8 +95,28 @@ func TestLinuxAccounts(t *testing.T) {
 	if len(a.SSHKeys) != 1 || a.SSHKeys[0].User != "alex" || a.SSHKeys[0].Keys != 2 {
 		t.Errorf("authorized keys: %+v", a.SSHKeys)
 	}
-	if len(a.Remote) != 2 || a.Remote[0].Name != "sshd" || len(a.Remote[0].Ports) != 1 || a.Remote[1].Ports[0] != 3389 {
-		t.Errorf("remote tools: %+v", a.Remote)
+	tools := map[string]model.RemoteTool{}
+	for _, tool := range a.Remote {
+		tools[tool.Name] = tool
+	}
+	if ssh := tools["sshd"]; !ssh.Guessed || len(ssh.Ports) != 1 || ssh.Ports[0] != 2222 {
+		t.Errorf("sshd, on the port its config names: %+v", ssh)
+	}
+	if rdp := tools["xrdp"]; !rdp.Guessed || len(rdp.Ports) != 1 || rdp.Ports[0] != 3389 {
+		t.Errorf("xrdp: %+v", rdp)
+	}
+	if kde := tools["kdeconnectd"]; kde.Guessed || len(kde.Ports) != 1 || kde.Ports[0] != 1716 || kde.ShortLived != 2 {
+		t.Errorf("kdeconnectd, its own sockets seen: %+v", kde)
+	}
+	if vnc := tools["x11vnc"]; !vnc.PortsUnknown || len(vnc.Ports) != 0 {
+		t.Errorf("x11vnc, nothing on its usual port: %+v", vnc)
+	}
+	// As root every socket has its owner, and nothing is guessed.
+	b, _ := Linux(procs, conns, "root", true)
+	for _, tool := range b.Remote {
+		if tool.Guessed || tool.PortsUnknown {
+			t.Errorf("guessed as root: %+v", tool)
+		}
 	}
 	if !a.LoginsRead || len(a.Logins) != 1 || a.Logins[0].From != "100.77.1.2" || !a.Logins[0].When.Equal(time.Unix(1100, 0)) {
 		t.Errorf("logins: %+v", a.Logins)

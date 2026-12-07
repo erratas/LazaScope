@@ -449,6 +449,7 @@ var linuxRules = []Rule{
 			type door struct {
 				name, path string
 				ports      []string
+				short      int // UDP sockets on short-lived ports
 				reach      model.Reach
 			}
 			var order []string
@@ -469,6 +470,13 @@ var linuxRules = []Rule{
 					order = append(order, key)
 				}
 				port := c.Protocol + " " + strconv.Itoa(c.LocalPort)
+				if c.ShortLivedUDP() {
+					if !seen[key+"|"+port] {
+						seen[key+"|"+port] = true
+						d.short++
+					}
+					continue
+				}
 				if !seen[key+"|"+port] {
 					seen[key+"|"+port] = true
 					d.ports = append(d.ports, port)
@@ -477,8 +485,14 @@ var linuxRules = []Rule{
 			}
 			for _, key := range order {
 				d := doors[key]
+				if len(d.ports) == 0 {
+					continue // only sockets for sending: no door
+				}
 				sort.Strings(d.ports)
 				ports := strings.Join(d.ports, ", ")
+				if d.short > 0 {
+					ports += " (and " + count(d.short, "short-lived UDP socket", "short-lived UDP sockets") + " for sending)"
+				}
 				reach := map[model.Reach]string{model.LocalNetwork: "other devices on the local network", model.Internet: "computers on the internet"}[d.reach]
 				r.at(ListenRef(d.path))
 				if key == "" {

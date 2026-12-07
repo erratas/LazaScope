@@ -294,11 +294,15 @@ func linuxFacts(s *model.Snapshot, area model.Area) string {
 		}
 		a := s.Linux.Accounts
 		text := count(len(a.Admins), "account", "accounts") + " may use sudo. SSH "
-		if !a.SSHRunning {
+		tool, outside := sshListens(a)
+		switch {
+		case !a.SSHRunning:
 			text += "off"
-		} else if _, outside := sshListens(a); outside {
+		case outside:
 			text += "open to other computers"
-		} else {
+		case tool.PortsUnknown:
+			text += "on, reach not known without root"
+		default:
 			text += "on, this PC only"
 		}
 		remote := 0
@@ -512,11 +516,8 @@ func (b *builder) linuxAccounts() Page {
 
 	ssh, sshOK := "Not running", model.Yes
 	if a.SSHRunning {
-		if tool, outside := sshListens(a); outside {
-			ssh = "Running, reachable from other computers on port " + joinInts(tool.Ports)
-		} else {
-			ssh = "Running, reachable from this PC only"
-		}
+		tool, _ := sshListens(a)
+		ssh = "Running, " + reachWords(tool)
 		ssh += ". Password sign-in " + answerWords(a.SSHPassword, "allowed", "off (keys only)")
 		ssh += ". Root sign-in: " + orNot(a.SSHRoot)
 		sshOK = model.Say(a.SSHPassword != model.Yes && a.SSHRoot != "yes")
@@ -538,9 +539,11 @@ func (b *builder) linuxAccounts() Page {
 		if tool.Name == "sshd" {
 			continue
 		}
-		stands, ok := "Running, not waiting for connections from other computers", model.Yes
+		stands, ok := "Running, "+reachWords(tool), model.Yes
 		if len(tool.Ports) > 0 {
-			stands, ok = "Running, waits for connections on port "+joinInts(tool.Ports), model.No
+			ok = model.No
+		} else if tool.PortsUnknown {
+			ok = model.NotKnown
 		}
 		t.add(tool.Name, stands, ok, tool.What+".", "linux:remote:"+tool.Name)
 	}
@@ -572,6 +575,27 @@ func (b *builder) linuxAccounts() Page {
 	}
 	t.add("Failed sign-ins", failed, failedOK, "Failed attempts to sign in. Many in a short time usually means someone is guessing passwords.", "linux:logins")
 	return page
+}
+
+// reachWords says where a remote tool can be reached from, and how sure
+// that is.
+func reachWords(t model.RemoteTool) string {
+	var words string
+	switch {
+	case len(t.Ports) > 0:
+		words = "reachable from other computers on port " + joinInts(t.Ports)
+		if t.Guessed {
+			words += " (its usual port; it belongs to another account, so only root can confirm the socket is its own)"
+		}
+	case t.PortsUnknown:
+		words = "belongs to another account, so whether other computers can reach it can only be read as root"
+	default:
+		words = "not waiting for connections from other computers"
+	}
+	if t.ShortLived > 0 {
+		words += "; also " + count(t.ShortLived, "short-lived UDP socket", "short-lived UDP sockets") + " it uses to send"
+	}
+	return words
 }
 
 func sshListens(a model.LinuxAccounts) (model.RemoteTool, bool) {

@@ -18,6 +18,14 @@ func listensOutside(a model.LinuxAccounts, name string) (model.RemoteTool, bool)
 	return model.RemoteTool{}, false
 }
 
+// guessFact says when a tool's ports are its usual ones rather than seen.
+func guessFact(t model.RemoteTool) Fact {
+	if !t.Guessed {
+		return Fact{}
+	}
+	return Fact{"How the port is known", "It is the program's usual port. The program belongs to another account, so only root can confirm the socket is its own."}
+}
+
 func ports(list []int) string {
 	var words []string
 	for _, p := range list {
@@ -67,7 +75,7 @@ var linuxAccountRules = []Rule{
 			found = append(found, r.find("SSH server",
 				"The SSH server runs, can be reached from other computers (port "+ports(t.Ports)+"), and accepts passwords.",
 				"Sign in with a key instead: copy your key with ssh-copy-id, check that it works, then set PasswordAuthentication no in a file in /etc/ssh/sshd_config.d/ and restart ssh.",
-				Fact{"Ports", ports(t.Ports)}, Fact{"PasswordAuthentication", "yes"}))
+				Fact{"Ports", ports(t.Ports)}, Fact{"PasswordAuthentication", "yes"}, guessFact(t)))
 			return
 		},
 	},
@@ -135,7 +143,7 @@ var linuxAccountRules = []Rule{
 				found = append(found, r.find(t.Name,
 					t.What+" runs and waits for connections from other computers on port "+ports(t.Ports)+".",
 					"If you use it, make sure only you can sign in (a strong password or keys, and ideally only through your private network). If you do not, stop it and switch it off: sudo systemctl disable --now <its service>.",
-					Fact{"Program", t.Name}, Fact{"What it is", t.What}, Fact{"Ports", ports(t.Ports)}))
+					Fact{"Program", t.Name}, Fact{"What it is", t.What}, Fact{"Ports", ports(t.Ports)}, guessFact(t)))
 			}
 			return
 		},

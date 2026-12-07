@@ -84,6 +84,21 @@ type RemoteTool struct {
 	Name, What string
 	Running    bool
 	Ports      []int
+	// Guessed: the program belongs to another account, so its ports were
+	// taken from sockets on its usual port that no visible program owns.
+	Guessed bool
+	// PortsUnknown: it belongs to another account and nothing waits on its
+	// usual port that LazaScope can see; only root could tell.
+	PortsUnknown bool
+	ShortLived   int // UDP sockets on short-lived ports, which programs open to send, not to be reached
+}
+
+// ShortLivedUDP reports whether a waiting UDP socket is on a port from
+// Linux's short-lived range (32768-60999 by default). Programs open those
+// to send queries, such as for printers and phones on the network; they
+// are not doors anyone is meant to knock on.
+func (c Connection) ShortLivedUDP() bool {
+	return c.Protocol == "UDP" && c.LocalPort >= 32768 && c.LocalPort <= 60999
 }
 
 // Login is one sign-in from the login records.

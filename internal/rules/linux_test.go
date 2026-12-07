@@ -204,6 +204,8 @@ func TestLinuxListenersGrouped(t *testing.T) {
 		{Process: "", Protocol: "TCP", Local: "0.0.0.0:22", LocalPort: 22, Listening: true, Reach: model.LocalNetwork},
 		{Process: "", Protocol: "UDP", Local: "0.0.0.0:5353", LocalPort: 5353, Listening: true, Reach: model.LocalNetwork},
 		{Process: "ollama", File: model.File{Path: "/usr/local/bin/ollama"}, Protocol: "TCP", Local: "127.0.0.1:11434", LocalPort: 11434, Listening: true, Reach: model.ThisPC},
+		{Process: "llama-server", File: llama, Protocol: "UDP", Local: "0.0.0.0:41000", LocalPort: 41000, Listening: true, Reach: model.LocalNetwork},
+		{Process: "firefox", File: model.File{Path: "/usr/lib/firefox/firefox"}, Protocol: "UDP", Local: "0.0.0.0:50000", LocalPort: 50000, Listening: true, Reach: model.LocalNetwork},
 	}
 	var mine []Finding
 	for _, f := range Check(s) {
@@ -212,9 +214,9 @@ func TestLinuxListenersGrouped(t *testing.T) {
 		}
 	}
 	if len(mine) != 2 {
-		t.Fatalf("want one finding for llama-server and one for the unnamed ports, got %d: %+v", len(mine), mine)
+		t.Fatalf("want one finding for llama-server and one for the unnamed ports (firefox only sends), got %d: %+v", len(mine), mine)
 	}
-	if mine[0].Ref != ListenRef(llama.Path) || !strings.Contains(mine[0].Reason, "TCP 8080, TCP 8081") || !strings.Contains(mine[0].Reason, "internet") {
+	if mine[0].Ref != ListenRef(llama.Path) || !strings.Contains(mine[0].Reason, "TCP 8080, TCP 8081 (and 1 short-lived UDP socket for sending)") || !strings.Contains(mine[0].Reason, "internet") {
 		t.Errorf("llama-server: %+v", mine[0])
 	}
 	if !strings.Contains(factsText(mine[1]), "TCP 22, UDP 5353") {
