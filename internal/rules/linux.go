@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 
 // LinuxAll returns every rule that judges a look at a Linux PC.
 func LinuxAll() []Rule {
-	all := append(append([]Rule(nil), linuxRules...), linuxAccountRules...)
+	all := append(append(append([]Rule(nil), linuxRules...), linuxAccountRules...), linuxHealthRules...)
 	for i := range all {
 		all[i].Attack = Named(all[i].ID)
 	}
@@ -443,25 +444,55 @@ var linuxRules = []Rule{
 		Title: "A program waits for connections from other computers",
 		Why:   "A program that waits on the network can be reached by others on the same network, or from the internet if the router lets them in. Each one is a door; it is worth knowing which are open.",
 		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			// One finding per program, with all its ports: a server waiting
+			// on IPv4 and IPv6, or on many ports, is still one door to look at.
+			type door struct {
+				name, path string
+				ports      []string
+				reach      model.Reach
+			}
+			var order []string
+			doors := map[string]*door{}
 			seen := map[string]bool{}
 			for _, c := range s.Connections {
 				if !c.Listening || c.Reach == model.ThisPC {
 					continue
 				}
-				key := c.Protocol + strconv.Itoa(c.LocalPort) + c.Process
-				if seen[key] {
+				key := c.File.Path
+				if c.Process == "" {
+					key = "" // programs of other accounts are named only with root
+				}
+				d := doors[key]
+				if d == nil {
+					d = &door{name: c.Process, path: c.File.Path}
+					doors[key] = d
+					order = append(order, key)
+				}
+				port := c.Protocol + " " + strconv.Itoa(c.LocalPort)
+				if !seen[key+"|"+port] {
+					seen[key+"|"+port] = true
+					d.ports = append(d.ports, port)
+				}
+				d.reach = max(d.reach, c.Reach)
+			}
+			for _, key := range order {
+				d := doors[key]
+				sort.Strings(d.ports)
+				ports := strings.Join(d.ports, ", ")
+				reach := map[model.Reach]string{model.LocalNetwork: "other devices on the local network", model.Internet: "computers on the internet"}[d.reach]
+				r.at(ListenRef(d.path))
+				if key == "" {
+					found = append(found, r.find("Programs of other accounts",
+						fmt.Sprintf("Programs of other accounts (often root's services) wait on %s, so %s can reach them, as far as the firewall lets them. LazaScope can name them only when it runs as root.", count(len(d.ports), "port", "ports"), reach),
+						"See which programs they are with: sudo ss -tulpn. Close what you do not use from other computers, or block it with the firewall.",
+						Fact{"Ports", ports}))
 					continue
 				}
-				seen[key] = true
-				who := c.Process
-				if who == "" {
-					who = "A program LazaScope may not name without root"
-				}
-				r.at("listen:" + key)
-				found = append(found, r.find(fmt.Sprintf("%s on %s port %d", who, c.Protocol, c.LocalPort),
-					fmt.Sprintf("It waits for connections on %s, so %s can reach it, as far as the firewall lets them.", c.Local, map[model.Reach]string{model.LocalNetwork: "other devices on the local network", model.Internet: "computers on the internet"}[c.Reach]),
-					"If you do not use this from other computers, close it in the program's settings, or block the port with the firewall (sudo ufw deny "+strconv.Itoa(c.LocalPort)+").",
-					Fact{"Program", who}, Fact{"Listens on", c.Local}, Fact{"Protocol", c.Protocol}))
+				first := strings.Fields(d.ports[0])
+				found = append(found, r.find(d.name,
+					fmt.Sprintf("%s waits for connections on %s, so %s can reach it, as far as the firewall lets them.", d.name, ports, reach),
+					"If you do not use this from other computers, set the program to listen on 127.0.0.1 only, or block the port with the firewall (for example sudo ufw deny "+first[len(first)-1]+").",
+					Fact{"Program", d.name}, Fact{"File", d.path}, Fact{"Ports", ports}))
 			}
 			return
 		},

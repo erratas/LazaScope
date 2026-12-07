@@ -125,7 +125,7 @@ func (b *builder) linuxHealth() Page {
 	s, c := b.s, b.s.Condition
 	page := Page{
 		Name: "Health", Title: "How this PC is holding up",
-		Intro:   "How full the disks are, how long Linux has been running, and what the hardware and the kernel recorded: memory errors counted since the PC started, and kernel crashes saved across a restart.",
+		Intro:   "How full the disks are, how long Linux has been running, and what the hardware and the kernel recorded: memory errors counted since the PC started, kernel crashes saved across a restart, and from the kernel log, every start and the disk, hardware, memory and graphics trouble of the last weeks.",
 		Columns: []Column{{"Check", 124}, {"What", 250}, {"How it stands", 0}},
 		Unseen:  b.unseen(model.Health),
 	}
@@ -164,7 +164,75 @@ func (b *builder) linuxHealth() Page {
 		crashes, level = count(n, "kernel crash record", "kernel crash records")+", the latest from "+c.Crashes[0].When.Format("2 January 2006 at 15:04"), Look
 	}
 	add("Kernel crashes", crashes, level, "When the kernel stops itself because carrying on could damage data (a kernel panic), it can save a record that survives the restart, in /sys/fs/pstore or /var/crash.", "")
+	b.linuxKernelRows(&page)
 	return page
+}
+
+// kernelRows are the kinds of kernel message the Health page lists.
+var kernelRows = []struct{ kind, name, why string }{
+	{"disk error", "Disk errors", "Times the kernel could not read or write a disk. A healthy disk logs none."},
+	{"hardware error", "Hardware errors", "Errors the processor, memory or a PCIe device reported to the kernel."},
+	{"out of memory", "Memory ran out", "Times memory and swap were full and the kernel stopped a program to free memory."},
+	{"graphics reset", "Graphics resets", "Times the graphics chip stopped responding and the driver had to reset it."},
+	{"kernel fault", "Kernel faults", "Faults inside the kernel or a driver: bugs, lock-ups and tasks stuck for minutes."},
+}
+
+// linuxKernelRows adds what the kernel log says over time to the Health page.
+func (b *builder) linuxKernelRows(page *Page) {
+	l := b.s.Linux
+	if l == nil {
+		return
+	}
+	row := func(what, stands string, level Level, why, ref string, more []Line) {
+		if ref != "" {
+			level = max(level, b.worst(ref))
+		}
+		lines := b.said([]Line{{Heading, what}, {Text, why}, {Heading, "How it stands"}, {Text, stands}}, ref)
+		page.Rows = append(page.Rows, Row{Level: level, Ref: ref, Cells: []string{mark(level, false, false, false), what, stands}, Detail: append(lines, more...)})
+	}
+	if !l.KernelRead {
+		row("Kernel log", "Could not be read", Unknown, "The kernel log keeps the PC's starts and its disk, hardware, memory and graphics trouble over the last weeks.", "", nil)
+		return
+	}
+	starts := "No start in the kernel log"
+	var lines []Line
+	sudden := 0
+	if n := len(l.Boots); n > 0 {
+		starts = count(n, "start", "starts") + " since " + l.Boots[n-1].When.Format("2 January")
+		lines = append(lines, Line{Heading, "Each start, newest first"})
+		for _, boot := range l.Boots {
+			how := map[model.Answer]string{model.Yes: "after a proper shutdown", model.No: "after a sudden stop (crash, freeze, power button or power cut)", model.NotKnown: "not known how the PC stopped before"}[boot.CleanBefore]
+			if boot.CleanBefore == model.No {
+				sudden++
+			}
+			lines = append(lines, Line{Text, boot.When.Format("2 Jan 2006 15:04") + ", Linux " + boot.Kernel + ", " + how})
+		}
+		starts += ", " + count(sudden, "after a sudden stop", "after sudden stops")
+	}
+	row("Starts and shutdowns", starts, Fine, "Each time Linux started, and whether the PC was shut down properly before it. A start with no shutdown before it means a crash, a freeze or lost power.", "linux:stops", lines)
+	for _, k := range kernelRows {
+		n := l.KernelCounts[k.kind]
+		stands, level := "None logged", Fine
+		var lines []Line
+		if n > 0 {
+			stands, level = count(n, "time", "times"), Look
+			first := true
+			for _, e := range l.Kernel {
+				if e.Kind != k.kind {
+					continue
+				}
+				if first {
+					stands += ", the latest on " + e.When.Format("2 January at 15:04")
+					lines = append(lines, Line{Heading, "The latest lines"})
+					first = false
+				}
+				if len(lines) <= 10 {
+					lines = append(lines, Line{Excerpt, e.When.Format("2 Jan 15:04:05") + "  " + e.Text})
+				}
+			}
+		}
+		row(k.name, stands, level, k.why, "linux:kernel:"+k.kind, lines)
+	}
 }
 
 // linuxFacts is the line under each light of the overview, for a Linux look.

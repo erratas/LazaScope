@@ -74,6 +74,14 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 		})
 	}
 
+	if parts.Health {
+		guard(model.Health, "The kernel log", &s.Gaps, func() {
+			var gaps []model.Gap
+			s.Linux.Boots, s.Linux.Kernel, s.Linux.KernelCounts, s.Linux.KernelRead, gaps = health.KernelLog(began)
+			s.Gaps = append(s.Gaps, gaps...)
+		})
+	}
+
 	if parts.Guard { // accounts are part of the defences, as on Windows
 		guard(model.Accounts, "Who can get in", &s.Gaps, func() {
 			var gaps []model.Gap

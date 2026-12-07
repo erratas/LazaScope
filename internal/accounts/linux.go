@@ -1,7 +1,6 @@
 // Package accounts reads who can get into a Linux PC: who may become root,
 // whether SSH lets people in with a password, which remote-access programs
-// run, and who signed in lately. It also reads the PC's starts and clean
-// shutdowns from the same login records. It reads files only.
+// run, and who signed in lately. It reads files only.
 package accounts
 
 import (
@@ -236,8 +235,6 @@ done:
 
 // Utmp record types.
 const (
-	runLevel    = 1
-	bootTime    = 2
 	userProcess = 7
 )
 
@@ -277,35 +274,6 @@ func ReadUtmp(path string) ([]Utmp, error) {
 		out = append(out, r)
 	}
 	return out, nil
-}
-
-// Boots reads the PC's starts from wtmp, newest first, each with whether
-// the PC was shut down properly before it: a start with no shutdown
-// record since the start before it means a crash, a freeze or lost power.
-func Boots() ([]model.Boot, error) {
-	records, err := ReadUtmp(at("var/log/wtmp"))
-	if err != nil {
-		return nil, err
-	}
-	var boots []model.Boot
-	sawBoot, shutdown := false, false
-	for _, r := range records {
-		switch {
-		case r.Type == runLevel && r.User == "shutdown":
-			shutdown = true
-		case r.Type == bootTime:
-			b := model.Boot{When: r.When, Kernel: r.Host, CleanBefore: model.NotKnown}
-			if sawBoot {
-				b.CleanBefore = model.Say(shutdown)
-			}
-			boots = append(boots, b)
-			sawBoot, shutdown = true, false
-		}
-	}
-	for i, j := 0, len(boots)-1; i < j; i, j = i+1, j-1 {
-		boots[i], boots[j] = boots[j], boots[i]
-	}
-	return boots, nil
 }
 
 func cstr(b []byte) string {

@@ -17,9 +17,8 @@ import (
 
 // Collect reads the health of this PC from what Linux keeps in /proc and
 // /sys: how full the disks are, when it started, the memory controller's
-// error counters and the crash records the kernel saved. The system
-// journal (crashes, power loss, disk errors over time) is not read yet,
-// and the look says so.
+// error counters and the crash records the kernel saved. What happened
+// over time comes from the kernel log, read by KernelLog.
 func Collect() (model.Condition, []model.Gap) {
 	c := model.Condition{Days: Days, Drives: drives()}
 	var gaps []model.Gap
@@ -32,7 +31,6 @@ func Collect() (model.Condition, []model.Gap) {
 	}
 	c.Hardware = memoryErrors()
 	c.Crashes = kernelCrashes()
-	gaps = append(gaps, model.Gap{Area: model.Health, What: "The system journal (crashes, power loss and disk errors over the last 90 days) is not read yet on Linux."})
 	return c, gaps
 }
 

@@ -45,11 +45,8 @@ func TestLinuxAccounts(t *testing.T) {
 	write(t, root, "home/alex/.ssh/authorized_keys", "# mine\nssh-ed25519 AAAA one\nssh-rsa BBBB two\n", 0o600)
 
 	var wtmp []byte
-	wtmp = append(wtmp, record(bootTime, "~", "reboot", "6.17.0-1", 1000)...)
+	wtmp = append(wtmp, record(8, "pts/0", "", "", 1000)...) // a closed session
 	wtmp = append(wtmp, record(userProcess, "pts/0", "alex", "100.77.1.2", 1100)...)
-	wtmp = append(wtmp, record(runLevel, "~", "shutdown", "6.17.0-1", 1200)...)
-	wtmp = append(wtmp, record(bootTime, "~", "reboot", "6.17.0-2", 1300)...)
-	wtmp = append(wtmp, record(bootTime, "~", "reboot", "6.17.0-2", 1400)...) // no shutdown before it: a crash
 	write(t, root, "var/log/wtmp", string(wtmp), 0o644)
 	write(t, root, "var/log/btmp", "", 0o000)
 
@@ -94,11 +91,4 @@ func TestLinuxAccounts(t *testing.T) {
 		t.Errorf("logins: %+v", a.Logins)
 	}
 
-	boots, err := Boots()
-	if err != nil || len(boots) != 3 {
-		t.Fatalf("boots: %v %+v", err, boots)
-	}
-	if boots[0].CleanBefore != model.No || boots[1].CleanBefore != model.Yes || boots[2].CleanBefore != model.NotKnown || boots[0].Kernel != "6.17.0-2" {
-		t.Errorf("boots, newest first: %+v", boots)
-	}
 }

@@ -4,14 +4,14 @@ import "time"
 
 // Linux is what a look at a Linux PC reads beyond the shared lists.
 type Linux struct {
-	Startup    []LinuxStart
-	Preload    []string // the lines of /etc/ld.so.preload, which every program loads first
-	Protection LinuxProtection
-	Accounts   LinuxAccounts
-	Boots      []Boot        // starts of the PC, newest first, from the login records
-	BootsRead  bool          // the login records could be read
-	Kernel     []KernelEvent // what the kernel logged about hardware, disks and memory, newest first
-	KernelRead bool          // the kernel log could be read
+	Startup      []LinuxStart
+	Preload      []string // the lines of /etc/ld.so.preload, which every program loads first
+	Protection   LinuxProtection
+	Accounts     LinuxAccounts
+	Boots        []Boot         // starts of the PC, newest first, from the kernel log
+	Kernel       []KernelEvent  // what the kernel logged about disks, hardware, memory and graphics, newest first; the newest of each kind
+	KernelCounts map[string]int // how many of each kind were logged in all
+	KernelRead   bool           // the kernel log could be read
 }
 
 // LinuxStart is one thing Linux starts without being asked.
@@ -103,6 +103,6 @@ type Boot struct {
 // KernelEvent is something the kernel logged that matters for the PC's health.
 type KernelEvent struct {
 	When time.Time
-	Kind string // "disk error", "hardware error", "out of memory", "graphics hang", "kernel bug"
+	Kind string // "disk error", "hardware error", "out of memory", "graphics reset", "kernel fault"
 	Text string
 }
