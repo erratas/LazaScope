@@ -1,0 +1,4 @@
+{"ts": "2026-12-07T02:11:35+0000", "event": "created", "ref": "RFC-0001-lazascope-everywhere", "by": "noreply@anthropic.com"}
+{"ts": "2026-12-07T02:21:48+0000", "event": "requested", "ref": "RFC-0001-lazascope-everywhere", "by": "noreply@anthropic.com", "who": ["Alex"]}
+{"ts": "2026-12-07T02:21:49+0000", "event": "owner", "ref": "RFC-0001-lazascope-everywhere", "by": "noreply@anthropic.com", "who": ["Alex"]}
+{"ts": "2026-12-07T02:21:49+0000", "event": "support", "ref": "RFC-0001-lazascope-everywhere", "by": "noreply@anthropic.com", "who": ["Alex"]}

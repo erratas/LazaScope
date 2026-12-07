@@ -1,0 +1,27 @@
+{
+  "standard": "0.7.0",
+  "layout": {
+    "mode": "keep",
+    "decided_by": "noreply@anthropic.com",
+    "decided": "2026-12-07"
+  },
+  "quality": {
+    "mode": "keep",
+    "commands": {
+      "types": [
+        "GOOS=windows go vet ./..."
+      ],
+      "test": [
+        "go test ./..."
+      ],
+      "format": [
+        "gofmt -l ."
+      ],
+      "lint": [
+        "go vet ./... && GOOS=windows go vet ./..."
+      ]
+    },
+    "decided_by": "noreply@anthropic.com",
+    "decided": "2026-12-07"
+  }
+}
