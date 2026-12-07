@@ -29,7 +29,8 @@ their tests on Linux today (checked 2026-12-06 with `go test` on these packages)
 | `internal/model` | The facts of a look | Go, portable | Alex |
 | `internal/rules`, `internal/detect` | Decide what is worth a second look, and why | Go, portable | Alex |
 | `internal/view`, `internal/report` | Lay a look out as pages; write it as a file | Go, portable | Alex |
-| Misty OS GUI tab (planned) | Shows a look inside Misty OS on Windows and Linux | lives in `erratas/misty-os-bridge` | Alex |
+| `internal/serve` | `lazascope-cli serve`: the report as a live web page on 127.0.0.1 only, token-locked, with re-scan, downloads, live watch (server-sent events) and hand-over to an elevated copy | Go, portable | Alex |
+| Misty OS GUI tab | LazaScope subtab in the Misty OS GUI (:8800); `services/gui/lazascope_tab.py` starts serve and embeds it | lives in `erratas/misty-os-bridge` | Alex |
 
 ## Data flow
 `scan.Run(parts)` calls each collector, which reads Windows (registry, WMI, event logs, Task

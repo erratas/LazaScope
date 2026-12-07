@@ -23,6 +23,11 @@ func TestNothingElseReachesTheNetwork(t *testing.T) {
 	network := map[string]bool{"net": true, "net/http": true, "net/url": true, "crypto/tls": true, "net/smtp": true, "net/rpc": true}
 	here := filepath.Join(root, "internal", "virustotal")
 	verify := filepath.Join(root, "cmd", "verify")
+	// The one other exception (RFC-0001): internal/serve listens on 127.0.0.1
+	// for the Misty OS GUI. It may accept connections from this PC, never
+	// open one, so it gets the packages a local server needs and no more.
+	serve := filepath.Join(root, "internal", "serve")
+	serveMay := map[string]bool{"net": true, "net/http": true, "net/url": true}
 	checked := 0
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -41,7 +46,7 @@ func TestNothingElseReachesTheNetwork(t *testing.T) {
 		checked++
 		for _, spec := range file.Imports {
 			name, _ := strconv.Unquote(spec.Path.Value)
-			if network[name] && filepath.Dir(path) != here {
+			if network[name] && filepath.Dir(path) != here && !(filepath.Dir(path) == serve && serveMay[name]) {
 				t.Errorf("%s imports %s: only internal/virustotal may reach the network", path, name)
 			}
 			if name == "os/exec" && filepath.Dir(path) != verify {

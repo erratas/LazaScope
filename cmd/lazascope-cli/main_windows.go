@@ -45,6 +45,9 @@ Usage:
                                             search box (find ? explains how; --details: with the exact evidence)
   lazascope-cli attack <file.json>          Write a layer for MITRE's ATT&CK Navigator of what a look finds
                                             (--coverage: of what the rules look for; --demo: of the made-up PC)
+  lazascope-cli serve [port=8790] [origin=URL]... [--demo]
+                                            Show LazaScope as a live web page on this PC only (127.0.0.1), for the
+                                            Misty OS GUI to embed; prints the address with its token as one JSON line
   lazascope-cli version
   lazascope-cli help
 
@@ -66,7 +69,7 @@ var commands = map[string]struct {
 	"find":    {options: []string{"--details", "--demo"}, files: true},
 	"wallets": {options: []string{"--demo"}}, "swap-test": {}, "timeline": {options: []string{"--demo"}, files: true},
 	"protections": {options: []string{"--demo"}}, "devices": {options: []string{"--demo"}},
-	"live": {files: true}, "detections": {options: []string{"--markdown"}}, "phrases": {files: true}, "lists": {files: true},
+	"live": {files: true}, "serve": {options: []string{"--demo", "--handover"}, files: true}, "detections": {options: []string{"--markdown"}}, "phrases": {files: true}, "lists": {files: true},
 }
 
 func main() {
@@ -116,6 +119,8 @@ func main() {
 	switch command {
 	case "scan":
 		err = scanAll(flags["--details"], flags["--demo"])
+	case "serve":
+		err = serveWeb(args, flags["--demo"], flags["--handover"])
 	case "report":
 		err = saveReport(strings.Join(args, " "), flags["--demo"])
 	case "startup":

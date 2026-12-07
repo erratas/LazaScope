@@ -1,0 +1,1 @@
+- 2026-12-07 02:23 (noreply@anthropic.com): RFC-0001 drafted, read-back confirmed by Alex 2026-12-07; waiting for his /groundwork-specflow:approve. Branch misty/lazascope-everywhere pushed (d245368). Next: spec.
