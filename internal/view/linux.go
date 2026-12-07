@@ -18,8 +18,7 @@ import (
 func (b *builder) linux(book *Book) {
 	s := b.s
 	book.Summary = linuxSummary(s)
-	book.Protection = b.unread("Protection", "How this PC is protected",
-		"The settings that keep unwanted software out and limit what it can do: the firewall, AppArmor, disk encryption, automatic security updates and any antivirus.", model.Protection)
+	book.Protection = b.linuxProtection()
 	book.Startup = b.linuxStartup()
 	book.Accounts = b.unread("Accounts", "Who can get in",
 		"Who may use root (sudo), whether SSH and remote desktop are open, and who signed in lately.", model.Accounts)
@@ -212,7 +211,17 @@ func linuxFacts(s *model.Snapshot, area model.Area) string {
 			}
 		}
 		return count(on, "thing starts", "things start") + " by itself. " + count(hand, "was", "were") + " added by hand, not by a package."
-	case model.Protection, model.Accounts:
+	case model.Protection:
+		if s.Linux == nil {
+			return ""
+		}
+		p := s.Linux.Protection
+		fw := "Firewall " + strings.ToLower(answerWords(p.FirewallOn, "on", "off"))
+		if p.FirewallOn == model.No && p.Firewall == "" {
+			fw = "No firewall"
+		}
+		return fw + ". AppArmor " + strings.ToLower(answerWords(p.AppArmor, "on", "off")) + ". Automatic updates " + strings.ToLower(answerWords(p.AutoUpdates, "on", "off")) + "."
+	case model.Accounts:
 		return "Not read yet on Linux."
 	}
 	return ""
@@ -284,4 +293,92 @@ func (b *builder) linuxStartup() Page {
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(text, "\n")
 	return line
+}
+
+// topics is a page of checks, each a row with its reason, as the Windows
+// Protection and Accounts pages are.
+type topics struct {
+	b    *builder
+	page *Page
+}
+
+func (t topics) add(what, stands string, good model.Answer, why, ref string, more ...Line) {
+	// A finding about the topic sets its mark; without one, a good answer is
+	// OK, a bad one is good to know, and one that could not be read says so.
+	level := map[model.Answer]Level{model.Yes: Fine, model.No: Info, model.NotKnown: Unknown}[good]
+	if ref != "" {
+		if worst := t.b.worst(ref); worst > Plain {
+			level = worst
+		}
+	}
+	lines := t.b.said([]Line{{Heading, what}, {Text, why}, {Heading, "How it stands"}, {Text, stands}}, ref)
+	t.page.Rows = append(t.page.Rows, Row{Level: level, Ref: ref, Cells: []string{mark(level, false, false, false), what, stands}, Detail: append(lines, more...)})
+}
+
+func answerWords(a model.Answer, yes, no string) string {
+	switch a {
+	case model.Yes:
+		return yes
+	case model.No:
+		return no
+	}
+	return "Could not be read"
+}
+
+func (b *builder) linuxProtection() Page {
+	page := Page{
+		Name: "Protection", Title: "How this PC is protected",
+		Intro:   "The settings that keep unwanted software out and limit what it can do. These are facts read from Linux's own files; nothing was tested by attacking the PC.",
+		Columns: []Column{{"Check", 124}, {"What", 250}, {"How it stands", 0}},
+		Unseen:  b.unseen(model.Protection),
+	}
+	if b.s.Linux == nil {
+		return page
+	}
+	p, t := b.s.Linux.Protection, topics{b, &page}
+	fw := answerWords(p.FirewallOn, "On ("+p.Firewall+")", "Off")
+	if p.FirewallOn == model.No && p.Firewall == "" {
+		fw = "None set up"
+	}
+	if p.FirewallNote != "" {
+		fw += ". " + p.FirewallNote
+	}
+	t.add("Firewall", fw, p.FirewallOn, "The firewall decides which connections other computers may open to this one. On Ubuntu it is usually ufw.", "linux:firewall")
+	aa := answerWords(p.AppArmor, "On", "Off")
+	if p.AppArmorFiles > 0 {
+		aa += ", " + count(p.AppArmorFiles, "profile", "profiles") + " in /etc/apparmor.d"
+	}
+	t.add("AppArmor", aa, p.AppArmor, "AppArmor limits what each program may touch, so a program that is broken into cannot reach the rest of the system.", "linux:apparmor")
+	t.add("Automatic security updates", answerWords(p.AutoUpdates, "On (unattended-upgrades)", "Off"), p.AutoUpdates, "Security holes are fixed every week. With this on, fixes install by themselves.", "linux:updates")
+	check := "Not known"
+	checked := model.NotKnown
+	if !p.LastUpdateCheck.IsZero() {
+		days := int(b.s.Taken.Sub(p.LastUpdateCheck).Hours() / 24)
+		check, checked = "Last successful check "+ago(days), model.Say(days < 14)
+		if !p.LastUpgrade.IsZero() {
+			check += "; last install or upgrade " + ago(int(b.s.Taken.Sub(p.LastUpgrade).Hours()/24))
+		}
+	}
+	t.add("Update check", check, checked, "apt can only install fixes it knows about; this is when it last refreshed that list.", "linux:updates-check")
+	reboot := "No restart waiting"
+	if p.RebootNeeded {
+		reboot = "A restart is needed to finish updates"
+		if len(p.RebootFor) > 0 {
+			reboot += " (" + strings.Join(p.RebootFor, ", ") + ")"
+		}
+	}
+	t.add("Restart after updates", reboot, model.Say(!p.RebootNeeded), "Kernel and core library fixes only take effect after a restart.", "linux:reboot")
+	t.add("Disk encryption", answerWords(p.SystemEncrypted, "The system disk is encrypted (LUKS)", "The system disk ("+p.SystemDevice+") is not encrypted"), p.SystemEncrypted, "Encryption keeps the disk unreadable to anyone who takes it, or the PC, away.", "linux:encryption")
+	t.add("Secure Boot", answerWords(p.SecureBoot, "On", "Off"), p.SecureBoot, "Secure Boot lets the PC start only software signed by its maker, Microsoft or the Linux distribution, which blocks malware that loads before Linux does.", "")
+	av := "None installed. On a Linux desktop this is usual; ClamAV is the common choice for scanning files."
+	avOK := model.Yes
+	if p.Antivirus != "" {
+		av = p.Antivirus + ", " + answerWords(p.AntivirusOn, "running", "installed but not running")
+		if !p.SignaturesDate.IsZero() {
+			av += ", signatures from " + ago(int(b.s.Taken.Sub(p.SignaturesDate).Hours()/24))
+		}
+		avOK = p.AntivirusOn
+	}
+	t.add("Antivirus", av, avOK, "An antivirus checks files against what it knows to be harmful.", "")
+	return page
 }

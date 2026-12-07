@@ -34,8 +34,11 @@ func TestLinuxLook(t *testing.T) {
 			gaps++
 		}
 	}
-	if gaps < 3 {
-		t.Errorf("only %d unread areas are stated", gaps)
+	if gaps < 1 {
+		t.Errorf("the parts not read yet are not stated (%d)", gaps)
+	}
+	if s.Linux == nil || len(s.Linux.Startup) == 0 || s.Linux.Protection.AppArmor == 0 && s.Linux.Protection.Firewall == "" && s.Linux.Protection.AutoUpdates == 0 {
+		t.Errorf("start-up or protection not read: %+v", s.Linux)
 	}
 	page := string(report.HTML(view.Build(s, Judge(s)), "test"))
 	if os.Getenv("LAZASCOPE_KEEP") != "" {

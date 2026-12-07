@@ -14,6 +14,7 @@ import (
 	"lazascope/internal/pcinfo"
 	"lazascope/internal/pkgs"
 	"lazascope/internal/procs"
+	"lazascope/internal/protect"
 	"lazascope/internal/rules"
 	"lazascope/internal/startup"
 )
@@ -22,7 +23,6 @@ import (
 // shown as something that could not be read, so a missing area never
 // passes for a clean one.
 var notYet = []model.Gap{
-	{Area: model.Protection, What: "Protection (firewall, AppArmor, disk encryption, automatic updates, antivirus) is not read yet on Linux."},
 	{Area: model.Accounts, What: "Accounts and remote access (sudo rights, SSH, remote desktop, sign-in history) are not read yet on Linux."},
 }
 
@@ -65,6 +65,18 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 		guard(model.StartsWithWindows, "What starts by itself", &s.Gaps, func() {
 			var gaps []model.Gap
 			s.Linux.Startup, s.Linux.Preload, gaps = startup.Linux()
+			s.Gaps = append(s.Gaps, gaps...)
+		})
+	}
+
+	if parts.Guard {
+		running := map[string]bool{}
+		for _, p := range s.Processes {
+			running[p.Name] = true
+		}
+		guard(model.Protection, "The state of the protections", &s.Gaps, func() {
+			var gaps []model.Gap
+			s.Linux.Protection, gaps = protect.Linux(running)
 			s.Gaps = append(s.Gaps, gaps...)
 		})
 	}

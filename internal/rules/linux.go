@@ -339,6 +339,106 @@ var linuxRules = []Rule{
 		},
 	},
 	{
+		ID: "linux-firewall-off", Area: model.Protection, Severity: Medium,
+		Title: "No firewall is switched on",
+		Why:   "A firewall decides which connections other computers may open to this one. Without one, every program that waits on the network can be reached by anyone who can reach the PC.",
+		Topic: "firewall",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil || s.Linux.Protection.FirewallOn != model.No {
+				return
+			}
+			p := s.Linux.Protection
+			r.at("linux:firewall")
+			what := "No firewall (ufw, firewalld or nftables) is set up."
+			if p.Firewall != "" {
+				what = p.Firewall + " is installed but switched off."
+			}
+			found = append(found, r.find("Firewall", what,
+				"Switch on ufw, which blocks incoming connections unless you allow them: sudo ufw enable (allow what you need first, for example sudo ufw allow ssh).",
+				Fact{"Firewall", orWord(p.Firewall, "none")}))
+			return
+		},
+	},
+	{
+		ID: "linux-apparmor-off", Area: model.Protection, Severity: Medium,
+		Title: "AppArmor is switched off",
+		Why:   "AppArmor limits what each program may touch, so a program that is broken into cannot reach the rest of the system. Ubuntu relies on it and switches it on by default.",
+		Topic: "apparmor",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil || s.Linux.Protection.AppArmor != model.No {
+				return
+			}
+			r.at("linux:apparmor")
+			found = append(found, r.find("AppArmor", "The kernel reports AppArmor as off.",
+				"Check that the kernel is not started with apparmor=0 (in /etc/default/grub), then: sudo systemctl enable --now apparmor"))
+			return
+		},
+	},
+	{
+		ID: "linux-updates-off", Area: model.Protection, Severity: Medium,
+		Title: "Security updates are not installed automatically",
+		Why:   "Security holes in Linux and its programs are fixed every week. With automatic updates off, each fix waits until someone installs it by hand.",
+		Topic: "updates",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil || s.Linux.Protection.AutoUpdates != model.No {
+				return
+			}
+			r.at("linux:updates")
+			found = append(found, r.find("Automatic updates", "unattended-upgrades is missing or switched off.",
+				"Switch it on: sudo apt install unattended-upgrades && sudo dpkg-reconfigure -plow unattended-upgrades"))
+			return
+		},
+	},
+	{
+		ID: "linux-updates-stale", Area: model.Protection, Severity: Medium,
+		Title: "The list of updates has not been refreshed for two weeks",
+		Why:   "apt can only install fixes it knows about. When it has not checked for updates in a long time, known holes stay open however updates are set.",
+		Topic: "updates",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil || s.Linux.Protection.LastUpdateCheck.IsZero() {
+				return
+			}
+			days := int(s.Taken.Sub(s.Linux.Protection.LastUpdateCheck).Hours() / 24)
+			if days < 14 {
+				return
+			}
+			r.at("linux:updates-check")
+			found = append(found, r.find("Update check", "apt last checked for updates "+strconv.Itoa(days)+" days ago.",
+				"Run: sudo apt update && sudo apt upgrade. If it fails, the error says why the automatic check stopped (often a broken source in /etc/apt/sources.list.d)."))
+			return
+		},
+	},
+	{
+		ID: "linux-reboot-needed", Area: model.Protection, Severity: Low,
+		Title: "Updates are waiting for a restart",
+		Why:   "Fixes to the kernel and to core libraries only take effect after a restart. Until then the old, vulnerable versions keep running.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil || !s.Linux.Protection.RebootNeeded {
+				return
+			}
+			r.at("linux:reboot")
+			found = append(found, r.find("Restart needed", "Linux says a restart is needed to finish updates.",
+				"Restart the PC when it suits you.", Fact{"For", strings.Join(s.Linux.Protection.RebootFor, ", ")}))
+			return
+		},
+	},
+	{
+		ID: "linux-disk-unencrypted", Area: model.Protection, Severity: Low,
+		Title: "The system disk is not encrypted",
+		Why:   "Without disk encryption, anyone who takes the disk, or the whole PC, can read everything on it from another computer. Encryption matters most for laptops and anything that leaves the house.",
+		Topic: "encryption",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil || s.Linux.Protection.SystemEncrypted != model.No {
+				return
+			}
+			r.at("linux:encryption")
+			found = append(found, r.find("Disk encryption", s.Linux.Protection.SystemDevice+", which holds the system, is not encrypted.",
+				"Linux can only encrypt the system disk when it is installed (choose \"Encrypt the new installation\"). For data, an encrypted home folder or an encrypted second disk works without reinstalling.",
+				Fact{"System disk", s.Linux.Protection.SystemDevice}))
+			return
+		},
+	},
+	{
 		ID: "linux-listens-network", Area: model.Connections, Severity: Low,
 		Title: "A program waits for connections from other computers",
 		Why:   "A program that waits on the network can be reached by others on the same network, or from the internet if the router lets them in. Each one is a door; it is worth knowing which are open.",
@@ -395,4 +495,11 @@ func orNone(cmd string) string {
 		return "no command it names"
 	}
 	return cmd
+}
+
+func orWord(value, none string) string {
+	if value == "" {
+		return none
+	}
+	return value
 }
