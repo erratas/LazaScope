@@ -129,7 +129,11 @@ func All() []Rule {
 // most serious first.
 func Check(s *model.Snapshot) []Finding {
 	var findings []Finding
-	for _, rule := range All() {
+	set := All()
+	if s.OS == "linux" {
+		set = LinuxAll()
+	}
+	for _, rule := range set {
 		rule := rule
 		found := rule.check(s, &rule)
 		for i := range found {

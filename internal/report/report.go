@@ -55,6 +55,17 @@ const Careful = "This report names this PC, the account in use, the programs it 
 // Limits says what the report must not be taken for.
 const Limits = "LazaScope is not an antivirus. It reads what Windows reports and removes nothing. \"Worth a look\" means unusual, not harmful, and a clean report is not proof that nothing is wrong: software that hides inside the core of Windows can hide from this too."
 
+// LinuxLimits is Limits for a look at a Linux PC.
+const LinuxLimits = "LazaScope is not an antivirus. It reads what Linux reports and removes nothing. \"Worth a look\" means unusual, not harmful, and a clean report is not proof that nothing is wrong: software that hides inside the kernel can hide from this too."
+
+// limits picks the warning that fits the PC that was looked at.
+func limits(b *view.Book) string {
+	if b.Snapshot != nil && b.Snapshot.OS == "linux" {
+		return LinuxLimits
+	}
+	return Limits
+}
+
 // tagline is the line under the name, as in the window.
 const tagline = "What starts. What runs. What is worth a second look."
 
@@ -349,7 +360,7 @@ func HTML(b *view.Book, version string) []byte {
 	fmt.Fprintf(&w, "<p class=\"quiet\">%s</p>\n<ul class=\"glance\">\n", e(Careful))
 	for _, glance := range b.Glances {
 		fmt.Fprintf(&w, "<li><span class=\"lamp %s\"></span><b>%s</b><span class=\"verdict %s\">%s</span><span class=\"facts\">%s</span></li>\n",
-			lamp(glance.Light), e(glance.Area.String()), tone(glance.Light), e(glance.Verdict), e(glance.Facts))
+			lamp(glance.Light), e(glance.Name), tone(glance.Light), e(glance.Verdict), e(glance.Facts))
 	}
 	w.WriteString("</ul>\n")
 
@@ -451,7 +462,7 @@ func HTML(b *view.Book, version string) []byte {
 		w.WriteString("</div>\n</details>\n")
 	}
 	fmt.Fprintf(&w, "<footer>\n<p>%s</p>\n<p>Made by LazaScope %s on %s. This page holds no scripts and loads nothing from the internet.</p>\n</footer>\n</main>\n</body>\n</html>\n",
-		e(Limits), e(version), e(b.Snapshot.Taken.Format("2 January 2006 at 15:04")))
+		e(limits(b)), e(version), e(b.Snapshot.Taken.Format("2 January 2006 at 15:04")))
 	return []byte(w.String())
 }
 
@@ -509,7 +520,7 @@ func Text(b *view.Book, version string) string {
 
 	heading("At a glance")
 	for _, glance := range b.Glances {
-		line("%-28s %s", glance.Area.String(), glance.Verdict)
+		line("%-28s %s", glance.Name, glance.Verdict)
 		if glance.Facts != "" {
 			line("%-28s %s", "", glance.Facts)
 		}
@@ -572,7 +583,7 @@ func Text(b *view.Book, version string) string {
 	}
 	line("")
 	line(rule)
-	line("%s", Limits)
+	line("%s", limits(b))
 	return w.String()
 }
 
@@ -643,7 +654,7 @@ func JSON(b *view.Book, version string) []byte {
 		Lights: []jsonLight{}, Findings: []jsonFinding{}, CouldNotRead: append([]string{}, b.Worth.Unseen...), Comparison: comparison, Facts: facts(s),
 	}
 	for _, glance := range b.Glances {
-		document.Lights = append(document.Lights, jsonLight{glance.Area.String(), lamp(glance.Light), glance.Verdict, glance.Facts})
+		document.Lights = append(document.Lights, jsonLight{glance.Name, lamp(glance.Light), glance.Verdict, glance.Facts})
 	}
 	for _, f := range b.Findings {
 		finding := jsonFinding{Rule: f.Rule, Severity: strings.ToLower(f.Severity.String()), Area: f.Area.String(), Title: f.Title, Subject: f.Subject, Reason: f.Reason, Advice: f.Advice, Ref: f.Ref, Evidence: map[string]string{}}

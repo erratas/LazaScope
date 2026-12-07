@@ -126,6 +126,7 @@ func (p Page) Count() int {
 // Glance is one of the six lights of the overview, with its words.
 type Glance struct {
 	Area    model.Area
+	Name    string // the area's name as shown, such as "Starts with Windows"
 	Light   rules.Light
 	Verdict string // such as "2 worth a look"
 	Facts   string // such as "Antivirus on. Firewall on."
@@ -192,12 +193,19 @@ func Build(s *model.Snapshot, findings []rules.Finding) *Book {
 	book.Defences = b.defences()
 	book.Devices = b.devices()
 	b.analyst(book)
+	if s.OS == "linux" {
+		b.linux(book)
+	}
 	for _, page := range book.Pages() {
 		page.Compared = s.Compared != nil
 	}
 	lights := rules.Lights(s, findings)
 	for area := model.Protection; area < model.Areas; area++ {
-		book.Glances[area] = Glance{Area: area, Light: lights[area], Verdict: verdict(lights[area], findings, area), Facts: b.facts(area)}
+		g := Glance{Area: area, Name: area.String(), Light: lights[area], Verdict: verdict(lights[area], findings, area), Facts: b.facts(area)}
+		if s.OS == "linux" {
+			g.Name, g.Facts = linuxArea(area), linuxFacts(s, area)
+		}
+		book.Glances[area] = g
 	}
 	return book
 }

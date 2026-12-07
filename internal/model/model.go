@@ -759,9 +759,12 @@ type Snapshot struct {
 	Took     time.Duration
 	Computer string
 	User     string
-	Windows  string // such as Windows 10 Pro 22H2
-	Elevated bool   // the look was taken with administrator rights
-	Folders  Folders
+	Windows  string // such as Windows 10 Pro 22H2; on Linux the system's own name, such as Ubuntu 26.04.1 LTS
+	Elevated bool   // the look was taken with administrator rights (root on Linux)
+	// OS is "linux" for a look at a Linux PC and empty for Windows, which
+	// every look was before LazaScope ran on Linux.
+	OS      string
+	Folders Folders
 
 	Startup     []Startup
 	Processes   []Process
