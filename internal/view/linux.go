@@ -20,8 +20,7 @@ func (b *builder) linux(book *Book) {
 	book.Summary = linuxSummary(s)
 	book.Protection = b.linuxProtection()
 	book.Startup = b.linuxStartup()
-	book.Accounts = b.unread("Accounts", "Who can get in",
-		"Who may use root (sudo), whether SSH and remote desktop are open, and who signed in lately.", model.Accounts)
+	book.Accounts = b.linuxAccounts()
 	book.Running.Intro = "Every running program, set under the program that started it, with the package it came from: apt (checked against the checksum apt recorded), the Snap Store, or none. Names in square brackets are kernel threads, part of Linux itself."
 	kernel := map[string]bool{}
 	maker := map[string]string{}
@@ -222,7 +221,25 @@ func linuxFacts(s *model.Snapshot, area model.Area) string {
 		}
 		return fw + ". AppArmor " + strings.ToLower(answerWords(p.AppArmor, "on", "off")) + ". Automatic updates " + strings.ToLower(answerWords(p.AutoUpdates, "on", "off")) + "."
 	case model.Accounts:
-		return "Not read yet on Linux."
+		if s.Linux == nil {
+			return ""
+		}
+		a := s.Linux.Accounts
+		text := count(len(a.Admins), "account", "accounts") + " may use sudo. SSH "
+		if !a.SSHRunning {
+			text += "off"
+		} else if _, outside := sshListens(a); outside {
+			text += "open to other computers"
+		} else {
+			text += "on, this PC only"
+		}
+		remote := 0
+		for _, t := range a.Remote {
+			if t.Name != "sshd" && len(t.Ports) > 0 {
+				remote++
+			}
+		}
+		return text + ". " + count(remote, "other remote-access program waits", "other remote-access programs wait") + " for connections."
 	}
 	return ""
 }
@@ -381,4 +398,134 @@ func (b *builder) linuxProtection() Page {
 	}
 	t.add("Antivirus", av, avOK, "An antivirus checks files against what it knows to be harmful.", "")
 	return page
+}
+
+func listOr(names []string, none string) string {
+	if len(names) == 0 {
+		return none
+	}
+	return strings.Join(names, ", ")
+}
+
+func (b *builder) linuxAccounts() Page {
+	page := Page{
+		Name: "Accounts", Title: "Who can get in",
+		Intro:   "Who may act as root, whether SSH and remote-access programs let other computers in, and who signed in lately. Read from Linux's own files and sign-in records.",
+		Columns: []Column{{"Check", 124}, {"What", 250}, {"How it stands", 0}},
+		Unseen:  b.unseen(model.Accounts),
+	}
+	if b.s.Linux == nil {
+		return page
+	}
+	a, t := b.s.Linux.Accounts, topics{b, &page}
+	when := func(l model.Login) string { return l.When.Format("2 Jan 15:04") }
+
+	t.add("Root accounts", listOr(a.Root, "None found")+" (user id 0)", model.Say(len(a.Root) == 1 && a.Root[0] == "root"),
+		"The account with user id 0 has every right on the PC. There should be exactly one: root.", "linux:root")
+	t.add("Administrators", listOr(a.Admins, "Nobody")+" may use sudo", model.Yes,
+		"Members of the sudo group can become root by typing their own password.", "")
+
+	nopass := 0
+	var rules []Line
+	for _, r := range a.SudoRules {
+		if r.NoPassword {
+			nopass++
+		}
+		rules = append(rules, Line{Excerpt, r.File + ": " + r.Line})
+	}
+	sudo := count(len(a.SudoRules), "rule", "rules")
+	if nopass > 0 {
+		sudo += ", " + count(nopass, "runs", "run") + " without a password"
+	}
+	if len(a.SudoUnread) > 0 {
+		sudo += ". Only root can read " + strings.Join(a.SudoUnread, ", ")
+	}
+	t.add("Sudo rules", sudo, model.Say(nopass == 0), "Sudo rules say who may run what as root, and whether they must type a password first.", "linux:sudo", append([]Line{{Heading, "The rules"}}, rules...)...)
+
+	ssh, sshOK := "Not running", model.Yes
+	if a.SSHRunning {
+		if tool, outside := sshListens(a); outside {
+			ssh = "Running, reachable from other computers on port " + joinInts(tool.Ports)
+		} else {
+			ssh = "Running, reachable from this PC only"
+		}
+		ssh += ". Password sign-in " + answerWords(a.SSHPassword, "allowed", "off (keys only)")
+		ssh += ". Root sign-in: " + orNot(a.SSHRoot)
+		sshOK = model.Say(a.SSHPassword != model.Yes && a.SSHRoot != "yes")
+	}
+	var keys []Line
+	for _, k := range a.SSHKeys {
+		if k.Readable {
+			keys = append(keys, Line{Text, k.User + ": " + count(k.Keys, "key", "keys") + " allowed to sign in"})
+		} else {
+			keys = append(keys, Line{Text, k.User + ": the list of allowed keys can only be read as root"})
+		}
+	}
+	if len(keys) > 0 {
+		keys = append([]Line{{Heading, "Keys that may sign in (authorized_keys)"}}, keys...)
+	}
+	t.add("SSH server", ssh, sshOK, "SSH lets people sign in to a terminal on this PC from elsewhere.", "linux:ssh", keys...)
+
+	for _, tool := range a.Remote {
+		if tool.Name == "sshd" {
+			continue
+		}
+		stands, ok := "Running, not waiting for connections from other computers", model.Yes
+		if len(tool.Ports) > 0 {
+			stands, ok = "Running, waits for connections on port "+joinInts(tool.Ports), model.No
+		}
+		t.add(tool.Name, stands, ok, tool.What+".", "linux:remote:"+tool.Name)
+	}
+
+	logins, loginsOK := "Could not be read", model.NotKnown
+	var recent []Line
+	if a.LoginsRead {
+		logins, loginsOK = "No sign-ins recorded", model.Yes
+		if len(a.Logins) > 0 {
+			l := a.Logins[0]
+			logins = "Last: " + l.User + " on " + when(l)
+			if l.From != "" {
+				logins += " from " + l.From
+			}
+			recent = append(recent, Line{Heading, "Latest sign-ins"})
+			for i, l := range a.Logins {
+				if i == 10 {
+					break
+				}
+				recent = append(recent, Line{Excerpt, when(l) + "  " + l.User + "  " + l.Terminal + "  " + l.From})
+			}
+		}
+	}
+	t.add("Sign-ins", logins, loginsOK, "Successful sign-ins, from /var/log/wtmp: on the screen, in a terminal and over SSH or remote desktop.", "", recent...)
+
+	failed, failedOK := "Only root can read this record (/var/log/btmp)", model.NotKnown
+	if a.FailedRead {
+		failed, failedOK = count(a.Failed, "failed attempt", "failed attempts")+" in the record", model.Yes
+	}
+	t.add("Failed sign-ins", failed, failedOK, "Failed attempts to sign in. Many in a short time usually means someone is guessing passwords.", "linux:logins")
+	return page
+}
+
+func sshListens(a model.LinuxAccounts) (model.RemoteTool, bool) {
+	for _, t := range a.Remote {
+		if t.Name == "sshd" {
+			return t, len(t.Ports) > 0
+		}
+	}
+	return model.RemoteTool{}, false
+}
+
+func joinInts(list []int) string {
+	var words []string
+	for _, n := range list {
+		words = append(words, strconv.Itoa(n))
+	}
+	return strings.Join(words, ", ")
+}
+
+func orNot(s string) string {
+	if s == "" {
+		return "not set"
+	}
+	return s
 }

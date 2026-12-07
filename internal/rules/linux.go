@@ -15,7 +15,7 @@ import (
 
 // LinuxAll returns every rule that judges a look at a Linux PC.
 func LinuxAll() []Rule {
-	all := append([]Rule(nil), linuxRules...)
+	all := append(append([]Rule(nil), linuxRules...), linuxAccountRules...)
 	for i := range all {
 		all[i].Attack = Named(all[i].ID)
 	}

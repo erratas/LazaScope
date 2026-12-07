@@ -2,6 +2,7 @@ package rules
 
 import (
 	"testing"
+	"time"
 
 	"lazascope/internal/model"
 )
@@ -82,6 +83,64 @@ func TestLinuxRunningAndDisks(t *testing.T) {
 	for _, f := range Check(s) {
 		if f.Subject == "ok" || f.Subject == "/ok" {
 			t.Errorf("%s flagged by %s", f.Subject, f.Rule)
+		}
+	}
+}
+
+func TestLinuxAccountRules(t *testing.T) {
+	s := linuxLook()
+	s.Taken = time.Unix(100000, 0)
+	var failed []model.Login
+	for i := 0; i < 12; i++ {
+		failed = append(failed, model.Login{When: s.Taken.Add(-time.Hour), User: "admin", From: "203.0.113.9"})
+	}
+	s.Linux.Accounts = model.LinuxAccounts{
+		Root:        []string{"root", "toor"},
+		SSHRunning:  true,
+		SSHPassword: model.Yes,
+		SSHRoot:     "yes",
+		SudoRules: []model.SudoRule{
+			{File: "/etc/sudoers.d/one", Line: "alex ALL=(root) NOPASSWD: /usr/local/bin/swap", NoPassword: true},
+			{File: "/etc/sudoers.d/all", Line: "bob ALL=(ALL) NOPASSWD: ALL", NoPassword: true},
+			{File: "/etc/sudoers", Line: "%sudo ALL=(ALL:ALL) ALL"},
+		},
+		Remote:       []model.RemoteTool{{Name: "sshd", Running: true, Ports: []int{22}}, {Name: "xrdp", What: "Remote Desktop (RDP) server", Running: true, Ports: []int{3389}}, {Name: "tailscaled", Running: true}},
+		FailedRead:   true,
+		Failed:       40,
+		FailedRecent: failed,
+	}
+	got := fired(s)
+	want := map[string]Severity{"linux-extra-root": High, "linux-ssh-password": Medium, "linux-ssh-root": Medium, "linux-sudo-nopassword": Medium, "linux-remote-tool": Low, "linux-failed-logins": Medium}
+	for id, sev := range want {
+		if have, ok := got[id]; !ok || have != sev {
+			t.Errorf("%s: got %v (present %v), want %v", id, have, ok, sev)
+		}
+	}
+	sudo, remote := 0, 0
+	for _, f := range Check(s) {
+		switch f.Rule {
+		case "linux-sudo-nopassword":
+			sudo++
+		case "linux-remote-tool":
+			remote++
+			if f.Subject != "xrdp" {
+				t.Errorf("a tool that waits on no port was flagged: %s", f.Subject)
+			}
+		case "linux-extra-root":
+			if f.Subject == "root" {
+				t.Error("root itself was flagged as an extra root account")
+			}
+		}
+	}
+	if sudo != 2 || remote != 1 {
+		t.Errorf("sudo findings %d, remote findings %d", sudo, remote)
+	}
+
+	// SSH that only this PC can reach, with keys only: nothing to say.
+	s.Linux.Accounts = model.LinuxAccounts{Root: []string{"root"}, SSHRunning: true, SSHPassword: model.Yes, SSHRoot: "yes", Remote: []model.RemoteTool{{Name: "sshd", Running: true}}}
+	for id := range fired(s) {
+		if id == "linux-ssh-password" || id == "linux-ssh-root" || id == "linux-extra-root" {
+			t.Errorf("%s fired for SSH no other computer can reach", id)
 		}
 	}
 }

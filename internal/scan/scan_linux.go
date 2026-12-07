@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"lazascope/internal/accounts"
 	"lazascope/internal/health"
 	"lazascope/internal/model"
 	"lazascope/internal/netconn"
@@ -18,13 +19,6 @@ import (
 	"lazascope/internal/rules"
 	"lazascope/internal/startup"
 )
-
-// notYet is what the Linux look does not read yet, area by area. Each is
-// shown as something that could not be read, so a missing area never
-// passes for a clean one.
-var notYet = []model.Gap{
-	{Area: model.Accounts, What: "Accounts and remote access (sudo rights, SSH, remote desktop, sign-in history) are not read yet on Linux."},
-}
 
 // Run takes a look at this PC. It only reads. note, when given, is told
 // what is being done, for a status line.
@@ -58,7 +52,6 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 	for _, found := range gaps {
 		s.Gaps = append(s.Gaps, found...)
 	}
-	s.Gaps = append(s.Gaps, notYet...)
 
 	s.Linux = &model.Linux{}
 	if parts.Startup {
@@ -77,6 +70,14 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 		guard(model.Protection, "The state of the protections", &s.Gaps, func() {
 			var gaps []model.Gap
 			s.Linux.Protection, gaps = protect.Linux(running)
+			s.Gaps = append(s.Gaps, gaps...)
+		})
+	}
+
+	if parts.Guard { // accounts are part of the defences, as on Windows
+		guard(model.Accounts, "Who can get in", &s.Gaps, func() {
+			var gaps []model.Gap
+			s.Linux.Accounts, gaps = accounts.Linux(s.Processes, s.Connections)
 			s.Gaps = append(s.Gaps, gaps...)
 		})
 	}

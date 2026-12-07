@@ -40,8 +40,9 @@ Usage:
   lazascope-cli help
 
 Everything is read from this PC. Nothing is changed, and nothing is sent anywhere.
-On Linux LazaScope reads what is running, what is connected and the hardware's
-health. Protection, start-up and accounts are listed as not read yet.
+On Linux LazaScope reads what is running, what is connected, what starts by
+itself, the protections, who can get in, and the hardware's health. What only
+root may read is listed as not read, never as clean.
 `
 
 func main() {
