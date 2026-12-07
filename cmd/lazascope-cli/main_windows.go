@@ -45,7 +45,7 @@ Usage:
                                             search box (find ? explains how; --details: with the exact evidence)
   lazascope-cli attack <file.json>          Write a layer for MITRE's ATT&CK Navigator of what a look finds
                                             (--coverage: of what the rules look for; --demo: of the made-up PC)
-  lazascope-cli serve [port=8790] [origin=URL]... [--demo]
+  lazascope-cli serve [port=8790] [origin=URL]... [base=/path] [--demo]
                                             Show LazaScope as a live web page on this PC only (127.0.0.1), for the
                                             Misty OS GUI to embed; prints the address with its token as one JSON line
   lazascope-cli version

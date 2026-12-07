@@ -54,6 +54,7 @@ type Config struct {
 	Port      int
 	Token     string   // empty: a new random one
 	Origins   []string // pages allowed to embed and call the server, such as http://127.0.0.1:8800
+	Base      string   // path the pages are reached under when a proxy serves them, such as /lazascope; empty at the root
 	Version   string
 	OS        string // "windows" or "linux"
 	Elevated  bool
@@ -117,6 +118,9 @@ func New(cfg Config) (*Server, error) {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" {
 			return nil, fmt.Errorf("%q is not an origin such as http://127.0.0.1:8800", o)
 		}
+	}
+	if cfg.Base != "" && (!strings.HasPrefix(cfg.Base, "/") || strings.HasSuffix(cfg.Base, "/") || strings.Trim(cfg.Base, "/abcdefghijklmnopqrstuvwxyz0123456789-_") != "") {
+		return nil, fmt.Errorf("base %q must look like /lazascope: a slash, then letters, digits, - or _", cfg.Base)
 	}
 	nonce, err := NewToken()
 	if err != nil {
@@ -317,18 +321,18 @@ func (s *Server) bar(taken time.Time, looking bool, lookErr string) string {
 		fmt.Fprintf(&b, `<span style="color:#ff8a70">Last look failed: %s</span>`, html.EscapeString(lookErr))
 	}
 	button := `style="font:inherit;padding:.25em .7em;border-radius:4px;border:1px solid #46507a;background:#232a45;color:#dfe6ff;cursor:pointer"`
-	fmt.Fprintf(&b, `<form method="post" action="/rescan?t=%s" style="margin:0"><button %s>Look again</button></form>`, t, button)
+	fmt.Fprintf(&b, `<form method="post" action="%s/rescan?t=%s" style="margin:0"><button %s>Look again</button></form>`, s.cfg.Base, t, button)
 	if s.cfg.Watch != nil {
-		fmt.Fprintf(&b, `<a href="/live?t=%s" style="color:#9fc1ff">Watch programs start</a>`, t)
+		fmt.Fprintf(&b, `<a href="%s/live?t=%s" style="color:#9fc1ff">Watch programs start</a>`, s.cfg.Base, t)
 	}
 	if !s.cfg.Elevated && s.cfg.Elevate != nil {
 		who := "administrator"
 		if s.cfg.OS == "linux" {
 			who = "root"
 		}
-		fmt.Fprintf(&b, `<form method="post" action="/elevate?t=%s" style="margin:0"><button %s title="Starts LazaScope again with more rights, so it can read what this account may not">Look again as %s</button></form>`, t, button, who)
+		fmt.Fprintf(&b, `<form method="post" action="%s/elevate?t=%s" style="margin:0"><button %s title="Starts LazaScope again with more rights, so it can read what this account may not">Look again as %s</button></form>`, s.cfg.Base, t, button, who)
 	}
-	fmt.Fprintf(&b, `<span style="margin-left:auto">Save: <a href="/report.html?t=%s" style="color:#9fc1ff">page</a> · <a href="/report.txt?t=%s" style="color:#9fc1ff">text</a> · <a href="/report.json?t=%s" style="color:#9fc1ff">data</a></span>`, t, t, t)
+	fmt.Fprintf(&b, `<span style="margin-left:auto">Save: <a href="%[1]s/report.html?t=%[2]s" style="color:#9fc1ff">page</a> · <a href="%[1]s/report.txt?t=%[2]s" style="color:#9fc1ff">text</a> · <a href="%[1]s/report.json?t=%[2]s" style="color:#9fc1ff">data</a></span>`, s.cfg.Base, t)
 	if s.cfg.Demo {
 		b.WriteString(`<span style="color:#f0c94a">Made-up PC (--demo)</span>`)
 	}
@@ -406,7 +410,7 @@ func (s *Server) postRescan(w http.ResponseWriter, r *http.Request) {
 	go s.rescan()
 	// Give the look a moment to start so the page shows it is under way.
 	time.Sleep(150 * time.Millisecond)
-	http.Redirect(w, r, "/?t="+url.QueryEscape(s.cfg.Token), http.StatusSeeOther)
+	http.Redirect(w, r, s.cfg.Base+"/?t="+url.QueryEscape(s.cfg.Token), http.StatusSeeOther)
 }
 
 func (s *Server) postElevate(w http.ResponseWriter, r *http.Request) {
@@ -432,12 +436,13 @@ func (s *Server) postElevate(w http.ResponseWriter, r *http.Request) {
 // handoverPage waits for the copy with more rights to answer, then goes to it.
 func (s *Server) handoverPage() string {
 	t, _ := json.Marshal(s.cfg.Token)
+	base, _ := json.Marshal(s.cfg.Base)
 	return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>LazaScope</title></head>` +
 		`<body style="background:#0f1322;color:#dfe6ff;font:15px system-ui,sans-serif;padding:2em"><h1>LazaScope</h1>` +
 		`<p id="s">Starting again with more rights. Confirm the prompt Windows or Linux shows; this page goes on by itself.</p>` +
-		`<script nonce="` + s.nonce + `">const t=` + string(t) + `;let n=0;const s=document.getElementById("s");` +
-		`async function poll(){n++;try{const r=await fetch("/health?t="+t,{cache:"no-store"});const j=await r.json();` +
-		`if(j.elevated){location.href="/?t="+t;return}}catch(e){}` +
+		`<script nonce="` + s.nonce + `">const t=` + string(t) + `,b=` + string(base) + `;let n=0;const s=document.getElementById("s");` +
+		`async function poll(){n++;try{const r=await fetch(b+"/health?t="+t,{cache:"no-store"});const j=await r.json();` +
+		`if(j.elevated){location.href=b+"/?t="+t;return}}catch(e){}` +
 		`if(n>90){s.textContent="No copy with more rights answered. If the prompt was declined, start LazaScope again from the Misty OS GUI.";return}` +
 		`setTimeout(poll,1000)}setTimeout(poll,1500)</script></body></html>`
 }
@@ -542,6 +547,7 @@ func (s *Server) livePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, _ := json.Marshal(s.cfg.Token)
+	base, _ := json.Marshal(s.cfg.Base)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprint(w, `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>LazaScope: watch programs start</title>
 <style>body{background:#0f1322;color:#dfe6ff;font:14px system-ui,sans-serif;margin:0}
@@ -555,10 +561,10 @@ tr.alert{background:#3a1a1a}.al{color:#ff8a70;font-weight:600}#s{color:#8b95bf}<
 <p>Every program that starts on this PC, as it starts, checked against LazaScope's detections. Nothing is changed.</p>
 <table><thead><tr><th>Time</th><th>Program</th><th>Started by</th><th>Command</th><th>Detections</th></tr></thead><tbody id="rows"></tbody></table></main>
 <script nonce="`+s.nonce+`">
-const t=`+string(t)+`;document.getElementById("back").href="/?t="+encodeURIComponent(t);
+const t=`+string(t)+`,b=`+string(base)+`;document.getElementById("back").href=b+"/?t="+encodeURIComponent(t);
 const rows=document.getElementById("rows"),st=document.getElementById("s"),cnt=document.getElementById("n");let seen=0,alerts=0;
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
-const es=new EventSource("/live/events?t="+encodeURIComponent(t));
+const es=new EventSource(b+"/live/events?t="+encodeURIComponent(t));
 es.onopen=()=>{st.textContent="Watching."};
 es.addEventListener("failed",e=>{st.textContent="The live watch could not start: "+e.data;es.close()});
 es.onerror=()=>{st.textContent="Connection lost; trying again..."};

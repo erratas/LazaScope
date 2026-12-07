@@ -138,6 +138,36 @@ func TestPagesAfterLook(t *testing.T) {
 	}
 }
 
+// Behind the Misty GUI's proxy every link must keep the /lazascope prefix,
+// or a click would leave LazaScope and land on the GUI.
+func TestLinksKeepTheBase(t *testing.T) {
+	s := newTest(t, Config{Base: "/lazascope", Watch: func(stop <-chan struct{}, each func(detect.Event)) error { <-stop; return nil },
+		Elevate: func(int, string) error { return nil }})
+	s.rescan()
+	h := s.Handler()
+	home := get(h, "GET", "/?t="+testToken, "127.0.0.1:8790", "").Body.String()
+	nav := home[strings.Index(home, "<nav"):strings.Index(home, "</nav>")]
+	for _, want := range []string{`action="/lazascope/rescan?t=`, `href="/lazascope/live?t=`, `action="/lazascope/elevate?t=`, `href="/lazascope/report.json?t=`} {
+		if !strings.Contains(nav, want) {
+			t.Errorf("bar lacks %s", want)
+		}
+	}
+	if strings.Contains(nav, `"/rescan`) || strings.Contains(nav, `"/live`) {
+		t.Error("bar still has a link without the base")
+	}
+	if w := get(h, "POST", "/rescan?t="+testToken, "127.0.0.1:8790", ""); !strings.HasPrefix(w.Header().Get("Location"), "/lazascope/?t=") {
+		t.Errorf("rescan sends the browser to %q", w.Header().Get("Location"))
+	}
+	if live := get(h, "GET", "/live?t="+testToken, "127.0.0.1:8790", "").Body.String(); !strings.Contains(live, `b="/lazascope"`) {
+		t.Error("live page does not know its base")
+	}
+	for _, bad := range []string{"lazascope", "/laza scope", "/x/", "/<x>"} {
+		if _, err := New(Config{Port: 8790, Token: testToken, Look: demoLook, Base: bad}); err == nil {
+			t.Errorf("base %q accepted", bad)
+		}
+	}
+}
+
 func TestLookFailureIsShown(t *testing.T) {
 	s := newTest(t, Config{Look: func() (*model.Snapshot, []rules.Finding) { panic("disk gone") }})
 	s.rescan()

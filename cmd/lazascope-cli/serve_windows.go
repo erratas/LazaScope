@@ -27,8 +27,9 @@ import (
 var shellExecute = sysdll.Load("shell32.dll").NewProc("ShellExecuteW")
 
 // serveWeb runs LazaScope as a web page on this PC only, for the Misty OS
-// GUI to embed. Its settings are given as name=value: port=, token= and
-// origin= (once for each page allowed to embed it).
+// GUI to embed. Its settings are given as name=value: port=, token=,
+// origin= (once for each page allowed to embed it) and base= (the path a
+// proxy serves it under, such as /lazascope).
 func serveWeb(args []string, demo, handover bool) error {
 	cfg := serve.Config{Port: serve.DefaultPort, Version: lazascope.Version(), OS: "windows",
 		Elevated: pcinfo.Elevated(), Demo: demo, Announcer: func(line string) { fmt.Println(line) }}
@@ -48,8 +49,10 @@ func serveWeb(args []string, demo, handover bool) error {
 			cfg.Token = value
 		case "origin":
 			cfg.Origins = append(cfg.Origins, strings.TrimRight(value, "/"))
+		case "base":
+			cfg.Base = value
 		default:
-			return fmt.Errorf("serve has no setting %q; it takes port=, token= and origin=", name)
+			return fmt.Errorf("serve has no setting %q; it takes port=, token=, origin= and base=", name)
 		}
 	}
 	if handover {
@@ -66,7 +69,8 @@ func serveWeb(args []string, demo, handover bool) error {
 	}
 	if !cfg.Elevated && !demo {
 		origins := cfg.Origins
-		cfg.Elevate = func(port int, token string) error { return elevateCopy(port, token, origins) }
+		base := cfg.Base
+		cfg.Elevate = func(port int, token string) error { return elevateCopy(port, token, origins, base) }
 	}
 	s, err := serve.New(cfg)
 	if err != nil {
@@ -80,7 +84,7 @@ func serveWeb(args []string, demo, handover bool) error {
 // elevateCopy asks Windows to start this program again as administrator,
 // with the same port and token, hidden. Windows shows its own prompt; the
 // copy waits for this one to let go of the port.
-func elevateCopy(port int, token string, origins []string) error {
+func elevateCopy(port int, token string, origins []string, base string) error {
 	program, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("could not find this program's file: %w", err)
@@ -88,6 +92,9 @@ func elevateCopy(port int, token string, origins []string) error {
 	arguments := fmt.Sprintf("serve port=%d token=%s --handover", port, token)
 	for _, o := range origins {
 		arguments += " origin=" + o
+	}
+	if base != "" {
+		arguments += " base=" + base
 	}
 	verb, _ := syscall.UTF16PtrFromString("runas")
 	file, _ := syscall.UTF16PtrFromString(program)
