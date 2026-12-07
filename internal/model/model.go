@@ -96,6 +96,18 @@ type File struct {
 	Opinion Opinion // for a script: what the installed antivirus said when asked about it
 
 	Origin *Origin // where the file came from, when Windows marked it as a download
+
+	// Linux only: the package the file came from and whether it still
+	// matches the checksum the package recorded at install time.
+	Package Package
+}
+
+// Package says where a Linux program file came from.
+type Package struct {
+	Source  string // "apt", "snap", "local snap" (installed without the store's signature) or "" for none
+	Name    string // the package or snap name
+	Checked bool   // the file was compared with the checksum apt recorded
+	Changed bool   // it was, and it no longer matches
 }
 
 // Origin is the mark Windows puts on a downloaded file (a hidden part of
@@ -763,7 +775,9 @@ type Snapshot struct {
 	Elevated bool   // the look was taken with administrator rights (root on Linux)
 	// OS is "linux" for a look at a Linux PC and empty for Windows, which
 	// every look was before LazaScope ran on Linux.
-	OS      string
+	OS string
+	// Linux holds what only a look at Linux reads.
+	Linux   *Linux
 	Folders Folders
 
 	Startup     []Startup

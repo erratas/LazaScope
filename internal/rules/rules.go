@@ -189,6 +189,11 @@ func Lights(s *model.Snapshot, findings []Finding) [model.Areas]Light {
 		model.Accounts:          s.Guard.Build != "" || s.Guard.AdminsVisible,
 		model.Health:            s.Condition.Read || len(s.Condition.Drives) > 0,
 	}
+	if s.Linux != nil {
+		read[model.StartsWithWindows] = len(s.Linux.Startup) > 0
+		read[model.Protection] = s.Linux.Protection.Firewall != "" || s.Linux.Protection.AutoUpdates != model.NotKnown
+		read[model.Accounts] = len(s.Linux.Accounts.People) > 0
+	}
 	for area := range lights {
 		if read[area] {
 			lights[area] = Green

@@ -33,6 +33,9 @@ func aboutLinuxProcess(s *model.Snapshot, p model.Process) []Fact {
 		}
 	}
 	add("File", p.File.Path)
+	if p.File.Path != "" {
+		add("Came from", packageWords(p.File.Package))
+	}
 	add("Command", p.Command)
 	add("Runs as", p.User)
 	if !p.Started.IsZero() {
@@ -40,6 +43,62 @@ func aboutLinuxProcess(s *model.Snapshot, p model.Process) []Fact {
 	}
 	return facts
 }
+
+// packageWords says where a file came from, as the Maker column does.
+func packageWords(p model.Package) string {
+	switch p.Source {
+	case "apt":
+		switch {
+		case p.Changed:
+			return "apt package " + p.Name + ", but changed since it was installed"
+		case p.Checked:
+			return "apt package " + p.Name + ", matching its checksum"
+		}
+		return "apt package " + p.Name
+	case "snap":
+		return "the Snap Store, snap " + p.Name
+	case "local snap":
+		return "the snap " + p.Name + ", installed from a file"
+	}
+	return "No package"
+}
+
+// StartRef names a start-up entry of a Linux look.
+func StartRef(st model.LinuxStart) string {
+	return "linuxstart:" + st.Kind + ":" + st.Source + ":" + st.Name
+}
+
+func linuxStarts(s *model.Snapshot) []model.LinuxStart {
+	if s.Linux == nil {
+		return nil
+	}
+	return s.Linux.Startup
+}
+
+func aboutStart(st model.LinuxStart) []Fact {
+	facts := []Fact{{"What", st.Kind}, {"Name", st.Name}, {"Set up in", st.Source}, {"Runs as", st.User}}
+	if st.Command != "" {
+		facts = append(facts, Fact{"Command", st.Command})
+	}
+	if st.Program.Path != "" {
+		facts = append(facts, Fact{"Program", st.Program.Path}, Fact{"Program came from", packageWords(st.Program.Package)})
+	}
+	if !st.Enabled {
+		facts = append(facts, Fact{"Switched on", "No"})
+	}
+	return facts
+}
+
+// downloadAndRun reports whether a command fetches something from the
+// network, or decodes hidden text, and hands it straight to a shell.
+func downloadAndRun(cmd string) bool {
+	c := strings.ToLower(cmd)
+	fetch := strings.Contains(c, "curl ") || strings.Contains(c, "wget ") || strings.Contains(c, "base64 -d") || strings.Contains(c, "base64 --decode")
+	run := strings.Contains(c, "| sh") || strings.Contains(c, "|sh") || strings.Contains(c, "| bash") || strings.Contains(c, "|bash") || strings.Contains(c, "| python") || strings.Contains(c, "eval ")
+	return (fetch && run) || strings.Contains(c, "/dev/tcp/")
+}
+
+const seeStartLinux = "List what starts with: systemctl list-unit-files --state=enabled (and systemctl --user ... for a person's own), crontab -l, and the folders ~/.config/autostart and /etc/xdg/autostart. "
 
 // tempFolders are the places anyone may write to, which Linux empties or
 // keeps in memory. Installed software does not run from them.
@@ -115,6 +174,171 @@ var linuxRules = []Rule{
 		},
 	},
 	{
+		ID: "linux-running-changed", Area: model.RunningNow, Severity: High,
+		Title: "A running program no longer matches the package it came from",
+		Why:   "apt records a checksum of every file a package installs. A program file that no longer matches was changed after it was installed: by hand, by a badly made patch, or by something hiding inside it.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, p := range once(s.Processes) {
+				if !p.File.Package.Changed {
+					continue
+				}
+				r.at(ProcessRef(p.PID))
+				found = append(found, r.find(p.Name,
+					"This program comes from the package "+p.File.Package.Name+", but its file differs from the one the package installed.",
+					"Reinstall the package (sudo apt install --reinstall "+p.File.Package.Name+") and check the file again with: sudo dpkg --verify "+p.File.Package.Name,
+					append(aboutLinuxProcess(s, p), Fact{"Package", p.File.Package.Name})...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-running-local-snap", Area: model.RunningNow, Severity: Medium,
+		Title: "A program runs from a snap installed without the Snap Store's signature",
+		Why:   "Snaps from the Snap Store are signed by the store. A snap installed from a file with --dangerous skips that check, so nothing vouches for where it came from.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, p := range once(s.Processes) {
+				if p.File.Package.Source != "local snap" {
+					continue
+				}
+				r.at(ProcessRef(p.PID))
+				found = append(found, r.find(p.Name,
+					"It runs from the snap "+p.File.Package.Name+", which was installed from a file rather than from the Snap Store.",
+					"If you built or downloaded this snap yourself on purpose, this is expected. Otherwise remove it (sudo snap remove "+p.File.Package.Name+") and install it from the store.",
+					append(aboutLinuxProcess(s, p), Fact{"Snap", p.File.Package.Name})...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-root-not-packaged", Area: model.RunningNow, Severity: Low,
+		Title: "A program runs as root but did not come from a package",
+		Why:   "Programs from apt or the Snap Store are checked when they are installed and kept up to date. One that runs as root from anywhere else was put there by hand, so only you know whether it should be there and whether it gets updates.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, p := range once(s.Processes) {
+				if p.User != "root" || !p.File.Exists || p.File.Package.Source != "" || strings.HasPrefix(p.File.Path, "/home/") || inTemp(p.File.Path) {
+					continue
+				}
+				r.at(ProcessRef(p.PID))
+				found = append(found, r.find(p.Name,
+					p.File.Path+" runs with full rights over the PC and belongs to no apt package or snap.",
+					"If you installed it yourself (for example under /opt or /usr/local), keep it updated by hand. If you do not know it, find out what started it. "+seeLinuxProcess+strconv.Itoa(int(p.PID)),
+					aboutLinuxProcess(s, p)...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-preload", Area: model.StartsWithWindows, Severity: High,
+		Title: "Every program loads an extra library first (/etc/ld.so.preload)",
+		Why:   "A library named in /etc/ld.so.preload is loaded into every program that starts, before anything else. Hardly any normal system uses it, and it is a classic way for a rootkit to hide files and programs from everything else, including this look.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			if s.Linux == nil {
+				return
+			}
+			for _, lib := range s.Linux.Preload {
+				r.at("preload:" + lib)
+				found = append(found, r.find(lib,
+					lib+" is loaded into every program on this PC before anything else runs.",
+					"If you did not add it on purpose (some debugging and sandbox tools do), treat the PC as possibly compromised: check where the library came from with dpkg -S "+lib+" and get help before you rely on anything this PC shows.",
+					Fact{"Library", lib}, Fact{"Set up in", "/etc/ld.so.preload"}))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-startup-download", Area: model.StartsWithWindows, Severity: High,
+		Title: "Something that starts by itself downloads code and runs it",
+		Why:   "A start-up command that fetches a script from the internet, or decodes hidden text, and hands it straight to a shell runs whatever that address serves today. Attackers use it to stay on a PC and change what they run at will.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, st := range linuxStarts(s) {
+				if !downloadAndRun(st.Command) {
+					continue
+				}
+				r.at(StartRef(st))
+				found = append(found, r.find(st.Name,
+					"Each time it runs, it fetches or decodes code and runs it at once: "+st.Command,
+					"If you did not set this up, remove it from "+st.Source+" and find out how it got there. "+seeStartLinux,
+					aboutStart(st)...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-startup-temp", Area: model.StartsWithWindows, Severity: High,
+		Title: "Something that starts by itself runs a program from a temporary folder",
+		Why:   "Anyone on the PC may write to /tmp, /var/tmp and /dev/shm, and installed software never starts from there. A start-up entry pointing there is a common way to keep unwanted software running.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, st := range linuxStarts(s) {
+				if !inTemp(st.Program.Path) {
+					continue
+				}
+				r.at(StartRef(st))
+				found = append(found, r.find(st.Name,
+					"It runs "+st.Program.Path+", in a folder anyone may write to.",
+					"If you did not set this up, switch it off and remove it ("+st.Source+"). "+seeStartLinux,
+					aboutStart(st)...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-startup-changed", Area: model.StartsWithWindows, Severity: High,
+		Title: "Something that starts by itself runs a program changed since its package installed it",
+		Why:   "apt records a checksum of every file a package installs. A start-up program that no longer matches was changed after it was installed.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, st := range linuxStarts(s) {
+				if !st.Program.Package.Changed {
+					continue
+				}
+				r.at(StartRef(st))
+				found = append(found, r.find(st.Name,
+					st.Program.Path+" comes from the package "+st.Program.Package.Name+" but differs from the file it installed.",
+					"Reinstall it (sudo apt install --reinstall "+st.Program.Package.Name+") and check with: sudo dpkg --verify "+st.Program.Package.Name,
+					aboutStart(st)...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-startup-root-home", Area: model.StartsWithWindows, Severity: Medium,
+		Title: "Something that starts as root runs a program from a home folder",
+		Why:   "A program that root starts must only be changeable by root. One that lies in a person's home folder can be replaced by that person, or by anything that runs as them, and would then run with full rights at the next start.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, st := range linuxStarts(s) {
+				if st.User != "root" || !st.Enabled || !strings.HasPrefix(st.Program.Path, "/home/") {
+					continue
+				}
+				r.at(StartRef(st))
+				found = append(found, r.find(st.Name,
+					"It starts as root and runs "+st.Program.Path+", which the owner of that home folder can change.",
+					"Move the program somewhere only root can write (such as /usr/local/bin or /opt, owned by root), or let it run as the person instead of root (User= in the unit).",
+					aboutStart(st)...))
+			}
+			return
+		},
+	},
+	{
+		ID: "linux-startup-handmade", Area: model.StartsWithWindows, Severity: Low,
+		Title: "Something was set up by hand to start as root",
+		Why:   "Services and cron jobs installed by packages come with the system. One added by hand runs with full rights at every start, so it is worth knowing each one and who added it.",
+		check: func(s *model.Snapshot, r *Rule) (found []Finding) {
+			for _, st := range linuxStarts(s) {
+				if st.System || !st.Enabled || st.User != "root" || (st.Kind != "systemd service" && st.Kind != "cron job") {
+					continue
+				}
+				if downloadAndRun(st.Command) || inTemp(st.Program.Path) || strings.HasPrefix(st.Program.Path, "/home/") {
+					continue // a sharper rule already speaks about it
+				}
+				r.at(StartRef(st))
+				found = append(found, r.find(st.Name,
+					st.Kind+" set up in "+st.Source+", which no package installed. It runs "+orNone(st.Command)+" as root.",
+					"If you or a tool you trust set it up, this is expected. "+seeStartLinux,
+					aboutStart(st)...))
+			}
+			return
+		},
+	},
+	{
 		ID: "linux-listens-network", Area: model.Connections, Severity: Low,
 		Title: "A program waits for connections from other computers",
 		Why:   "A program that waits on the network can be reached by others on the same network, or from the internet if the router lets them in. Each one is a door; it is worth knowing which are open.",
@@ -164,4 +388,11 @@ var linuxRules = []Rule{
 			return
 		},
 	},
+}
+
+func orNone(cmd string) string {
+	if cmd == "" {
+		return "no command it names"
+	}
+	return cmd
 }

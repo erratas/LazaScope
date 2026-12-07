@@ -12,8 +12,10 @@ import (
 	"lazascope/internal/model"
 	"lazascope/internal/netconn"
 	"lazascope/internal/pcinfo"
+	"lazascope/internal/pkgs"
 	"lazascope/internal/procs"
 	"lazascope/internal/rules"
+	"lazascope/internal/startup"
 )
 
 // notYet is what the Linux look does not read yet, area by area. Each is
@@ -21,9 +23,7 @@ import (
 // passes for a clean one.
 var notYet = []model.Gap{
 	{Area: model.Protection, What: "Protection (firewall, AppArmor, disk encryption, automatic updates, antivirus) is not read yet on Linux."},
-	{Area: model.StartsWithWindows, What: "What starts by itself (systemd services and timers, cron, autostart entries, shell profiles) is not read yet on Linux."},
 	{Area: model.Accounts, What: "Accounts and remote access (sudo rights, SSH, remote desktop, sign-in history) are not read yet on Linux."},
-	{Area: model.RunningNow, What: "Who made each running program (apt package or snap) is not checked yet on Linux."},
 }
 
 // Run takes a look at this PC. It only reads. note, when given, is told
@@ -59,6 +59,39 @@ func Run(parts Parts, note func(stage string)) *model.Snapshot {
 		s.Gaps = append(s.Gaps, found...)
 	}
 	s.Gaps = append(s.Gaps, notYet...)
+
+	s.Linux = &model.Linux{}
+	if parts.Startup {
+		guard(model.StartsWithWindows, "What starts by itself", &s.Gaps, func() {
+			var gaps []model.Gap
+			s.Linux.Startup, s.Linux.Preload, gaps = startup.Linux()
+			s.Gaps = append(s.Gaps, gaps...)
+		})
+	}
+
+	note("Checking which package each program came from...")
+	var paths []string
+	for _, p := range s.Processes {
+		paths = append(paths, p.File.Path)
+	}
+	for _, st := range s.Linux.Startup {
+		paths = append(paths, st.Program.Path, st.Source)
+	}
+	owners := pkgs.Identify(paths)
+	for i := range s.Processes {
+		s.Processes[i].File.Package = owners[s.Processes[i].File.Path]
+	}
+	for i := range s.Linux.Startup {
+		st := &s.Linux.Startup[i]
+		st.From = owners[st.Source]
+		st.System = st.From.Source == "apt"
+		if st.Program.Path != "" {
+			st.Program.Package = owners[st.Program.Path]
+			if info, err := os.Stat(st.Program.Path); err == nil {
+				st.Program.Exists, st.Program.Size, st.Program.Modified = true, info.Size(), info.ModTime()
+			}
+		}
+	}
 
 	byPID := map[uint32]*model.Process{}
 	for i := range s.Processes {

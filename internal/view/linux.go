@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"lazascope/internal/model"
+	"lazascope/internal/pkgs"
 	"lazascope/internal/rules"
 )
 
@@ -19,14 +20,17 @@ func (b *builder) linux(book *Book) {
 	book.Summary = linuxSummary(s)
 	book.Protection = b.unread("Protection", "How this PC is protected",
 		"The settings that keep unwanted software out and limit what it can do: the firewall, AppArmor, disk encryption, automatic security updates and any antivirus.", model.Protection)
-	book.Startup = b.unread("Start-up", "What starts by itself",
-		"Everything Linux starts without being asked: systemd services and timers, cron jobs, desktop autostart entries and shell profiles.", model.StartsWithWindows)
+	book.Startup = b.linuxStartup()
 	book.Accounts = b.unread("Accounts", "Who can get in",
 		"Who may use root (sudo), whether SSH and remote desktop are open, and who signed in lately.", model.Accounts)
-	book.Running.Intro = "Every running program, set under the program that started it. Names in square brackets are kernel threads, part of Linux itself. One program often runs as several copies."
+	book.Running.Intro = "Every running program, set under the program that started it, with the package it came from: apt (checked against the checksum apt recorded), the Snap Store, or none. Names in square brackets are kernel threads, part of Linux itself."
 	kernel := map[string]bool{}
+	maker := map[string]string{}
 	for _, p := range s.Processes {
 		kernel[rules.ProcessRef(p.PID)] = kernelThread(p)
+		if p.File.Path != "" {
+			maker[rules.ProcessRef(p.PID)] = pkgs.Describe(p.File.Package)
+		}
 	}
 	for i := range book.Running.Rows {
 		row := &book.Running.Rows[i]
@@ -36,6 +40,9 @@ func (b *builder) linux(book *Book) {
 			} else {
 				row.Cells[4] = "Not known without root"
 			}
+		}
+		if m, ok := maker[row.Ref]; ok && len(row.Cells) > 4 {
+			row.Cells[4] = m
 		}
 		if kernel[row.Ref] {
 			row.Detail = linuxLines(row.Detail)
@@ -191,7 +198,21 @@ func linuxFacts(s *model.Snapshot, area model.Area) string {
 			}
 		}
 		return ""
-	case model.Protection, model.StartsWithWindows, model.Accounts:
+	case model.StartsWithWindows:
+		if s.Linux == nil || len(s.Linux.Startup) == 0 {
+			return ""
+		}
+		on, hand := 0, 0
+		for _, st := range s.Linux.Startup {
+			if st.Enabled {
+				on++
+				if !st.System && st.Kind != "shell profile" {
+					hand++
+				}
+			}
+		}
+		return count(on, "thing starts", "things start") + " by itself. " + count(hand, "was", "were") + " added by hand, not by a package."
+	case model.Protection, model.Accounts:
 		return "Not read yet on Linux."
 	}
 	return ""
@@ -203,4 +224,64 @@ func linuxArea(area model.Area) string {
 		return "Starts by itself"
 	}
 	return area.String()
+}
+
+// linuxStartup lists what Linux starts by itself, packaged entries apart
+// from those added by hand.
+func (b *builder) linuxStartup() Page {
+	page := Page{
+		Name: "Start-up", Title: "What starts by itself",
+		Intro:   "Everything Linux starts without being asked: systemd services and timers (the system's and each person's), cron jobs, desktop autostart entries, shell start-up files, kernel modules and udev rules. Entries installed by a package say which one; the rest were added by hand or by an installer.",
+		Columns: []Column{{"Check", 112}, {"What", 130}, {"Name", 230}, {"Runs as", 110}, {"Command", 0}, {"Came from", 200}},
+		Unseen:  b.unseen(model.StartsWithWindows),
+	}
+	if b.s.Linux == nil {
+		return page
+	}
+	for _, lib := range b.s.Linux.Preload {
+		ref := "preload:" + lib
+		level := max(Look, b.worst(ref))
+		page.Rows = append(page.Rows, Row{Level: level, Ref: ref, Cells: []string{mark(level, false, false, false), "Preloaded library", lib, "every program", "loaded into every program first", "/etc/ld.so.preload"},
+			Detail: b.said([]Line{{Heading, lib}, {Text, "Named in /etc/ld.so.preload: loaded into every program on this PC before anything else."}}, ref)})
+	}
+	for _, st := range b.s.Linux.Startup {
+		ref := rules.StartRef(st)
+		level := b.worst(ref)
+		came := "Added by hand"
+		if st.From.Source != "" {
+			came = "Package " + st.From.Name
+		}
+		cmd := st.Command
+		if st.Kind == "shell profile" && cmd == "" {
+			cmd = "(nothing that downloads or starts programs)"
+		}
+		row := Row{Level: level, Ref: ref, Off: !st.Enabled, Windows: st.System, Path: st.Program.Path,
+			Cells: []string{mark(level, false, false, !st.Enabled), st.Kind, st.Name, st.User, firstLine(cmd), came}}
+		lines := b.said([]Line{{Heading, st.Name}}, ref)
+		lines = append(lines, Line{Heading, "Details"})
+		lines = fact(lines, "What", st.Kind)
+		lines = fact(lines, "Set up in", st.Source)
+		lines = fact(lines, "Runs as", st.User)
+		lines = fact(lines, "Switched on", map[bool]string{true: "Yes", false: "No"}[st.Enabled])
+		lines = fact(lines, "Set-up file came from", came)
+		if st.Command != "" {
+			lines = append(lines, Line{Text, "Command:"}, Line{Command, st.Command})
+		}
+		if st.Program.Path != "" {
+			lines = fact(lines, "Program", st.Program.Path)
+			if !st.Program.Exists {
+				lines = append(lines, Line{Aside, "This program is not on disk, so the entry does nothing until it comes back."})
+			} else {
+				lines = fact(lines, "Program came from", pkgs.Describe(st.Program.Package))
+			}
+		}
+		row.Detail = lines
+		page.Rows = append(page.Rows, row)
+	}
+	return page
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(text, "\n")
+	return line
 }
